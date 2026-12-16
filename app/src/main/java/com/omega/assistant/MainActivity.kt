@@ -4,15 +4,15 @@ import android.os.Bundle
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import com.omega.assistant.ui.VoiceScreen
+import com.omega.assistant.ui.OmegaApp
 import com.omega.assistant.ui.theme.OmegaTheme
 import com.omega.assistant.util.readableError
 
 /**
  * Single-activity entry point.
  *
- * Phase 1 hosts the voice screen (mic, conversation log, STT/TTS). Later phases
- * add navigation to Settings and the accessibility onboarding from here.
+ * Phase 2 hosts the voice screen plus the model Settings screen (switching is
+ * handled inside [OmegaApp]). Later phases add accessibility onboarding here.
  */
 class MainActivity : ComponentActivity() {
 
@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         try {
             setContent {
                 OmegaTheme {
-                    VoiceScreen()
+                    OmegaApp()
                 }
             }
         } catch (error: Exception) {

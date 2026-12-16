@@ -3,10 +3,10 @@
 Omega is an on-device Android voice agent built with **Kotlin + Jetpack Compose**.
 
 > This project is being built in phases. **Phase 0** was a minimal buildable
-> skeleton (one *"Omega online"* screen + CI). **Phase 1** adds real voice:
-> microphone button, live partial transcript, conversation log and spoken
-> replies. Brain, tools, accessibility and the background service arrive in
-> later phases.
+> skeleton (one *"Omega online"* screen + CI). **Phase 1** added real voice
+> (mic button, live transcript, STT/TTS). **Phase 2** adds the brain: an
+> OpenAI-compatible LLM client, encrypted Settings and strict JSON replies.
+> Tools, accessibility and the background service arrive in later phases.
 
 ## Tech stack
 
@@ -39,20 +39,46 @@ util/     Small shared helpers                   (Phase 0+)
 | --- | --- | --- |
 | 0 — Repo & CI | ✅ done | Skeleton screen, Gradle wrapper, CI workflow, APK artifact |
 | 1 — Voice | ✅ done | Mic button, live partial transcript, conversation log, Clear, STT/TTS, `RECORD_AUDIO` permission |
-| 2 — Brain | ⏳ next | `LlmClient`, Settings, encrypted API key, JSON parser |
-| 3 — Tools & safety | planned | Tool registry, whitelist, confirmations |
+| 2 — Brain | ✅ done | `LlmClient` + `CloudLlm` (OkHttp), Settings, encrypted API key, strict JSON parser, 10-turn history |
+| 3 — Tools & safety | ⏳ next | Tool registry, whitelist, confirmations |
 | 4 — Accessibility | planned | Screen context, clicks, onboarding |
 | 5 — Background | planned | Foreground service, wake word |
 | 6 — Local model | optional | On-device LLM routing |
 
-### Phase 1 — Voice (current)
+### Phase 2 — Brain (current)
+
+- **`LlmClient`** interface + **`CloudLlm`** (OkHttp, OpenAI-compatible
+  `/v1/chat/completions`). A future local model can sit behind the same interface.
+- **Settings** screen (top-bar *Settings*): Base URL, Model and API key. The
+  key field is **masked**, stored in **EncryptedSharedPreferences**
+  (`androidx.security:security-crypto`), and never logged or committed.
+- **30 second** connect/read/write/call timeouts. Readable messages for
+  **no internet**, **401**, **429**, **5xx**, timeouts and invalid URLs.
+- System prompt is loaded from `assets/omega_system_prompt.txt`; the
+  `{{TOOLS_INJECTED_BY_APP}}` placeholder is filled by the app (Phase 3 injects
+  the real tool list).
+- Model must reply with one JSON object:
+  `{"reasoning","action_type","tool_name","parameters","say"}`.
+  `OmegaResponse` + parser use **kotlinx.serialization**; `action_type` is
+  validated against `local_tool | cloud_api | confirm_user | respond_text`.
+- JSON code fences and stray prose are tolerated. On invalid JSON the client
+  retries **ONCE** with *"Reply with valid JSON only"*, then shows a readable
+  error. Nothing crashes.
+- **Last 10 messages** are kept as history. Omega speaks the `"say"` field.
+- Each Omega bubble shows a small debug line with `action_type` and `tool_name`.
+  **Tools are displayed only — never executed** (that is Phase 3).
+- Cleartext (`http://`) is deliberately **not** enabled; use an `https://`
+  Base URL so the key is never sent in the clear.
+
+### Phase 1 — Voice
 
 - **Mic button** starts/stops `SpeechRecognizer`; **Clear** empties the log.
 - **Conversation log** is a `LazyColumn`; the **live partial transcript** appears
   as its own italic bubble while you speak.
 - **TTS is stopped before listening** so Omega doesn't hear itself.
-- Replies are currently the Phase 1 test echo: **"Omega heard: &lt;text&gt;"**
-  (the real LLM brain is Phase 2).
+- Replies now come from the model's `"say"` field (Phase 2). Without an API
+  key Omega falls back to the local echo **"Omega heard: &lt;text&gt;"** and
+  points you to Settings.
 - Recognizer errors (no match, timeout, busy, network, permissions, …) are
   mapped to short readable messages shown inline — nothing crashes.
 - `SpeechRecognizer` / `TextToSpeech` run on the main thread, keep only the
@@ -109,17 +135,21 @@ Omega **never ships with an API key**. There is no key in the source, in
 `BuildConfig`, in logs, or in the APK. Keys are entered by you at runtime and
 stored only in **EncryptedSharedPreferences** on the device.
 
-> ⚠️ **Phases 0-1 have no networking and no key field yet** — the reply is a
-> local echo. The Settings screen is delivered in **Phase 2 (Brain)**.
-
-Once Phase 2 lands, the flow is:
+The Settings screen shipped in **Phase 2**:
 
 1. Open **Omega**.
-2. Tap the **Settings** (gear) icon.
-3. Fill in **Base URL** (an OpenAI-compatible endpoint such as
-   `https://api.openai.com/v1`), **Model** (e.g. `gpt-4o-mini`) and **API key**.
-4. The key field is **masked**; it is never logged or echoed back.
-5. Tap **Save**. Nothing is written to the repository.
+2. Tap **Settings** in the top bar.
+3. Fill in **Base URL** (an OpenAI-compatible root such as
+   `https://api.openai.com/v1`; the full `.../chat/completions` URL also works),
+   **Model** (e.g. `gpt-4o-mini`) and **API key**.
+4. The key field is **masked** — tap **Show** to reveal it briefly. It is never
+   logged, echoed back, or written to the repository.
+5. Tap **Save**. Values are encrypted on-device only.
+6. Go **Back**, grant the microphone permission and speak. Omega will reply
+   using the model and show `action_type` / `tool_name` in a small debug line.
+
+With no key set, Omega still works as a local echo and shows a hint to open
+Settings. Use an `https://` Base URL — cleartext HTTP is disabled on purpose.
 
 Keep keys out of issues, PRs, screenshots and paste bins. If a key ever leaks,
 rotating it is the only reliable fix.

@@ -5,6 +5,11 @@
          is requested from the UI; if permanently denied we open App Settings. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Phase 2: OpenAI-compatible chat completions over HTTPS.
+         Cleartext (http://) is deliberately NOT enabled: it would expose the
+         API key. Configure an https:// Base URL in Settings. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Optional, so the app still installs on devices without a microphone. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 

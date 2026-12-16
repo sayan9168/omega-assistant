@@ -58,7 +58,10 @@ import com.omega.assistant.util.readableError
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VoiceScreen(viewModel: VoiceViewModel = viewModel()) {
+fun VoiceScreen(
+    viewModel: VoiceViewModel = viewModel(),
+    onOpenSettings: () -> Unit = {}
+) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val listState = rememberLazyListState()
@@ -114,6 +117,7 @@ fun VoiceScreen(viewModel: VoiceViewModel = viewModel()) {
             TopAppBar(
                 title = { Text("Omega") },
                 actions = {
+                    TextButton(onClick = onOpenSettings) { Text("Settings") }
                     TextButton(onClick = { viewModel.clear() }) { Text("Clear") }
                 }
             )
@@ -144,6 +148,15 @@ fun VoiceScreen(viewModel: VoiceViewModel = viewModel()) {
                             }
                         }
                     }
+                }
+
+                // Phase 2: the model request runs off the main thread.
+                if (viewModel.isThinking) {
+                    Text(
+                        text = "Thinking…",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Button(
@@ -217,15 +230,29 @@ private fun MessageBubble(message: ChatMessage) {
             },
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
-            Text(
-                text = message.text,
-                color = if (message.fromOmega) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-            )
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(
+                    text = message.text,
+                    color = if (message.fromOmega) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                )
+                // Small Phase 2 debug row: action_type + tool_name. Tools are
+                // displayed here only; they are NOT executed until Phase 3.
+                message.debugLine?.let { debug ->
+                    Text(
+                        text = debug,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (message.fromOmega) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        }.copy(alpha = 0.7f)
+                    )
+                }
+            }
         }
     }
 }

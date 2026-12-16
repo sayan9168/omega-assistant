@@ -7,4 +7,6 @@ plugins {
     // Kotlin 2.x ships the Compose compiler as a separate Gradle plugin whose
     // version must track the Kotlin version.
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false
+    // Phase 2: generates serializers for the strict JSON model replies.
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.20" apply false
 }
