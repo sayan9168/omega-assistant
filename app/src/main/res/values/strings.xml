@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Omega</string>
+
+    <!-- The single Phase 0 status message shown on screen. -->
+    <string name="omega_online">Omega online</string>
+</resources>

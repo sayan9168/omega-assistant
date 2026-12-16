@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Compose draws all of its own UI, so a plain platform theme is enough
+        (no AppCompat dependency required). Later phases can add a splash theme.
+    -->
+    <style name="Theme.Omega" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

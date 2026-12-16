@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Adaptive-icon foreground: a stylised Omega glyph.
+    Kept inside the 108dp viewport's safe zone (roughly 21..87).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:pathData="M38,70 C38,44 44,36 54,36 C64,36 70,44 70,70 M30,70 L44,70 M64,70 L78,70"
+        android:fillColor="#00000000"
+        android:strokeColor="#A99BFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

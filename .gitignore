@@ -1,0 +1,23 @@
+# --- Secrets and local machine config: NEVER commit ---
+local.properties
+*.jks
+*.keystore
+*.keystore.properties
+
+# --- Gradle / build output ---
+.gradle/
+build/
+**/build/
+*.apk
+*.aab
+
+# --- IDE / OS ---
+.idea/
+*.iml
+.DS_Store
+captures/
+.cxx/
+.externalNativeBuild
+
+# NOTE: gradle/wrapper/gradle-wrapper.jar IS intentionally committed so that
+# ./gradlew works on a clean checkout and on CI. Do not add a *.jar ignore here.
