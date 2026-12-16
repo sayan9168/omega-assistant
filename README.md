@@ -40,7 +40,7 @@ util/     Small shared helpers                   (Phase 0+)
 | 0 — Repo & CI | ✅ done | Skeleton screen, Gradle wrapper, CI workflow, APK artifact |
 | 1 — Voice | ✅ done | Mic button, live partial transcript, conversation log, Clear, STT/TTS, `RECORD_AUDIO` permission |
 | 2 — Brain | ✅ done | `LlmClient` + `CloudLlm` (OkHttp), Settings, encrypted API key, strict JSON parser, 10-turn history |
-| 3 — Tools & safety | ⏳ next | Tool registry, whitelist, confirmations |
+| 3 — Tools & safety | ✅ done | Tool registry, standard-intent tools, code-enforced whitelist, explicit confirmation |
 | 4 — Accessibility | planned | Screen context, clicks, onboarding |
 | 5 — Background | planned | Foreground service, wake word |
 | 6 — Local model | optional | On-device LLM routing |
@@ -66,9 +66,30 @@ util/     Small shared helpers                   (Phase 0+)
   error. Nothing crashes.
 - **Last 10 messages** are kept as history. Omega speaks the `"say"` field.
 - Each Omega bubble shows a small debug line with `action_type` and `tool_name`.
-  **Tools are displayed only — never executed** (that is Phase 3).
+  Phase 3 executes only whitelisted tools after the required safety checks.
 - Cleartext (`http://`) is deliberately **not** enabled; use an `https://`
   Base URL so the key is never sent in the clear.
+
+### Phase 3 — Tools & safety (current)
+
+- `Tool` + `ToolRegistry` expose a constrained list and inject its schemas into
+  `{{TOOLS_INJECTED_BY_APP}}` in the system prompt.
+- Tools use standard Android APIs only: `launch_intent` (open visible app by
+  name/package, set alarm via `AlarmClock`, open validated HTTP(S) URL, open
+  dial screen), flashlight (`CameraManager.setTorchMode`), and `press_back` /
+  `press_home` stubs (accessibility comes in Phase 4).
+- `ActionWhitelist` runs in app code before **every** tool call, checks action
+  type, exact tool name, parameters, alarm ranges, phone characters and URL
+  scheme/host. Model output never expands the allowed capabilities.
+- Dial-screen actions are **always** confirmed in code even if the model labels
+  them `local_tool`. The app speaks the exact effect and shows an in-app Yes/No
+  dialog. Only an explicit `yes` runs it; No, dialog dismissal, a 30-second
+  timeout or any other spoken answer refuses the action.
+- Tools catch errors and return readable results. They never place a call or
+  perform an unlisted action. `press_back` and `press_home` safely report that
+  Phase 4 is needed.
+- JVM unit tests cover allowlist decisions, invalid URLs/parameters and
+  confirmation fail-closed behavior.
 
 ### Phase 1 — Voice
 

@@ -10,6 +10,9 @@
          API key. Configure an https:// Base URL in Settings. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Required by Android for CameraManager.setTorchMode (flashlight tool). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <!-- Optional, so the app still installs on devices without a microphone. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -24,6 +27,11 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Lets app-name lookup see launchable apps without QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
