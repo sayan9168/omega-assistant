@@ -1,0 +1,49 @@
+name: Build Omega (Debug APK)
+
+# Phase 0 CI: compile, run JVM unit tests and publish a debug APK.
+# Pushes to `main` build automatically. `workflow_dispatch` lets us build any
+# branch (including the active development branch) on demand.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Unit tests + debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle (wrapper, dependencies, build cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      # Explicitly provision the exact platform/build-tools. This avoids relying
+      # on AGP's auto-download, which can be flaky on a fresh runner.
+      - name: Install Android SDK platform 34
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests and assemble debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
