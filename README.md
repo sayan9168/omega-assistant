@@ -2,10 +2,11 @@
 
 Omega is an on-device Android voice agent built with **Kotlin + Jetpack Compose**.
 
-> This project is being built in phases. **Phase 0** is a minimal, buildable
-> skeleton: one screen that says *"Omega online"*, plus CI that compiles, runs
-> unit tests, and publishes a debug APK. Voice, brain, tools, accessibility and
-> the background service arrive in later phases.
+> This project is being built in phases. **Phase 0** was a minimal buildable
+> skeleton (one *"Omega online"* screen + CI). **Phase 1** adds real voice:
+> microphone button, live partial transcript, conversation log and spoken
+> replies. Brain, tools, accessibility and the background service arrive in
+> later phases.
 
 ## Tech stack
 
@@ -23,13 +24,43 @@ Application id / package: `com.omega.assistant`.
 Source layout under `app/src/main/java/com/omega/assistant/`:
 
 ```
-ui/       Compose screens and theme          (Phase 0+)
-brain/    LLM client, parser, settings       (Phase 2+)
-tools/    Tool interface and registry        (Phase 3+)
-safety/   Action whitelist, confirmations    (Phase 3+)
-service/  Foreground / accessibility service (Phase 4-5+)
-util/     Small shared helpers               (Phase 0+)
+ui/       Compose screens, theme, VoiceViewModel  (Phase 0+)
+brain/    LLM client, parser, settings           (Phase 2+)
+tools/    Tool interface and registry            (Phase 3+)
+safety/   Action whitelist, confirmations        (Phase 3+)
+service/  SpeechRecognizer/TTS wrapper            (Phase 1+)
+           Foreground / accessibility service    (Phase 4-5+)
+util/     Small shared helpers                   (Phase 0+)
 ```
+
+## Phase status
+
+| Phase | Status | What it adds |
+| --- | --- | --- |
+| 0 — Repo & CI | ✅ done | Skeleton screen, Gradle wrapper, CI workflow, APK artifact |
+| 1 — Voice | ✅ done | Mic button, live partial transcript, conversation log, Clear, STT/TTS, `RECORD_AUDIO` permission |
+| 2 — Brain | ⏳ next | `LlmClient`, Settings, encrypted API key, JSON parser |
+| 3 — Tools & safety | planned | Tool registry, whitelist, confirmations |
+| 4 — Accessibility | planned | Screen context, clicks, onboarding |
+| 5 — Background | planned | Foreground service, wake word |
+| 6 — Local model | optional | On-device LLM routing |
+
+### Phase 1 — Voice (current)
+
+- **Mic button** starts/stops `SpeechRecognizer`; **Clear** empties the log.
+- **Conversation log** is a `LazyColumn`; the **live partial transcript** appears
+  as its own italic bubble while you speak.
+- **TTS is stopped before listening** so Omega doesn't hear itself.
+- Replies are currently the Phase 1 test echo: **"Omega heard: &lt;text&gt;"**
+  (the real LLM brain is Phase 2).
+- Recognizer errors (no match, timeout, busy, network, permissions, …) are
+  mapped to short readable messages shown inline — nothing crashes.
+- `SpeechRecognizer` / `TextToSpeech` run on the main thread, keep only the
+  **application** context, and are released in `ViewModel.onCleared()`.
+- `RECORD_AUDIO` is requested at runtime. If it is **permanently denied**, a
+  banner appears with a button that opens **App Settings**.
+- Manifest declares `<queries>` for `RecognitionService` and `TTS_SERVICE`
+  (required on Android 11+).
 
 ## Building on CI
 
@@ -78,8 +109,8 @@ Omega **never ships with an API key**. There is no key in the source, in
 `BuildConfig`, in logs, or in the APK. Keys are entered by you at runtime and
 stored only in **EncryptedSharedPreferences** on the device.
 
-> ⚠️ **Phase 0 has no networking and no key field yet** — the app is only a
-> status screen. The Settings screen is delivered in **Phase 2 (Brain)**.
+> ⚠️ **Phases 0-1 have no networking and no key field yet** — the reply is a
+> local echo. The Settings screen is delivered in **Phase 2 (Brain)**.
 
 Once Phase 2 lands, the flow is:
 
