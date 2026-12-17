@@ -7,7 +7,6 @@ object ScreenTextSafety {
     )
     // Treat even short 4-digit runs as possible OTP/PINs; conservative by design.
     private val longDigitRun = Regex("(?<!\\d)(?:\\d[ -]?){4,20}(?!\\d)")
-    private val otpLike = Regex("(?i)\\b(?:otp|code|verification)\\s*[:#-]?\\s*\\d{4,8}\\b")
     private val labelledSecretValue = Regex(
         "(?i)\\b(password|passcode|pin|otp|verification code|security code|cvv|cvc|card number|credit card|debit card|account number)\\b\\s*(?:is|:|equals)\\s*\\S+"
     )
@@ -21,9 +20,8 @@ object ScreenTextSafety {
     fun containsSensitiveValue(value: String): Boolean = labelledSecretValue.containsMatchIn(value)
 
     /** Hide probable OTP/card-like number strings from UI-tree text. */
-    fun redact(value: String): String = otpLike.replace(value, "[REDACTED]")
+    fun redact(value: String): String = mixedIdentifier.replace(value, "[REDACTED]")
         .let { longDigitRun.replace(it, "[REDACTED]") }
-        .let { mixedIdentifier.replace(it, "[REDACTED]") }
 
     /** Escape delimiters/control chars before placing UI text inside the data wrapper. */
     fun sanitizeScreenLabel(value: String): String = redact(value)
@@ -36,6 +34,5 @@ object ScreenTextSafety {
     /** Only explicitly safe text can be typed into a node. */
     fun mayType(value: String): Boolean =
         value.isNotBlank() && !isSensitiveLabel(value) &&
-            !otpLike.containsMatchIn(value) && !longDigitRun.containsMatchIn(value) &&
-            !mixedIdentifier.containsMatchIn(value)
+            !longDigitRun.containsMatchIn(value) && !mixedIdentifier.containsMatchIn(value)
 }
