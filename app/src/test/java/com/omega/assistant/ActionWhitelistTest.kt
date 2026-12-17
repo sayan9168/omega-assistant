@@ -29,6 +29,13 @@ class ActionWhitelistTest {
         assertFalse(ActionWhitelist.check(ActionType.LOCAL_TOOL, "flashlight", JsonObject(emptyMap())).allowed)
     }
 
+    @Test fun malformedFlashlightParameterIsRejectedWithoutThrowing() {
+        val malformed = kotlinx.serialization.json.buildJsonObject {
+            put("on", kotlinx.serialization.json.buildJsonObject { put("nested", true) })
+        }
+        assertFalse(ActionWhitelist.check(ActionType.LOCAL_TOOL, "flashlight", malformed).allowed)
+    }
+
     @Test fun acceptsSafeHttpsUrl() {
         assertTrue(ActionWhitelist.check(ActionType.LOCAL_TOOL, "launch_intent", obj("action" to "open_url", "url" to "https://example.com")).allowed)
     }
@@ -49,6 +56,19 @@ class ActionWhitelistTest {
     @Test fun dialAlwaysNeedsConfirmation() {
         assertTrue(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "dial")))
         assertFalse(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "open_url")))
+    }
+
+    @Test fun screenClickAndInputAlwaysNeedConfirmation() {
+        assertTrue(ActionWhitelist.requiresConfirmation("accessibility_click", obj("node_id" to 2)))
+        assertTrue(ActionWhitelist.requiresConfirmation("accessibility_input", obj("node_id" to 2, "text" to "Hello")))
+    }
+
+    @Test fun sensitiveTextIsBlockedBeforeToolRuns() {
+        assertFalse(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL,
+            "accessibility_input",
+            obj("node_id" to 2, "text" to "1234")
+        ).allowed)
     }
 
     private fun obj(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {

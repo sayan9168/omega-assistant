@@ -15,17 +15,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun OmegaApp() {
     val voiceViewModel: VoiceViewModel = viewModel()
-    var showSettings by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf("voice") }
 
-    if (showSettings) {
-        SettingsScreen(
+    when (screen) {
+        "settings" -> SettingsScreen(
             settings = voiceViewModel.settings,
-            onBack = { showSettings = false }
+            onBack = { screen = "voice" },
+            onWakeWordChanged = voiceViewModel::setWakeWordEnabled,
+            onLocalModelModeChanged = voiceViewModel::onLocalModelModeChanged
         )
-    } else {
-        VoiceScreen(
+        "accessibility" -> AccessibilitySetupScreen(onBack = { screen = "voice" })
+        else -> VoiceScreen(
             viewModel = voiceViewModel,
-            onOpenSettings = { showSettings = true }
+            onOpenSettings = { screen = "settings" },
+            onOpenAccessibilitySetup = { screen = "accessibility" }
         )
     }
 }

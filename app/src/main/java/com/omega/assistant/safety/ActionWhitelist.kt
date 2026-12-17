@@ -1,6 +1,7 @@
 package com.omega.assistant.safety
 
 import com.omega.assistant.brain.ActionType
+import com.omega.assistant.service.ScreenTextSafety
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -16,7 +17,10 @@ data class WhitelistDecision(val allowed: Boolean, val reason: String = "")
  * before a tool implementation is called.
  */
 object ActionWhitelist {
-    private val allowedTools = setOf("launch_intent", "flashlight", "press_back", "press_home")
+    private val allowedTools = setOf(
+        "launch_intent", "flashlight", "get_screen_context", "accessibility_click",
+        "accessibility_input", "accessibility_scroll", "accessibility_swipe", "press_back", "press_home"
+    )
 
     fun check(actionType: String, toolName: String?, parameters: JsonObject): WhitelistDecision {
         if (actionType != ActionType.LOCAL_TOOL) {
@@ -30,6 +34,24 @@ object ActionWhitelist {
             "flashlight" -> if (parameters.boolean("on") != null) {
                 WhitelistDecision(true)
             } else WhitelistDecision(false, "Flashlight requires a Boolean 'on' parameter.")
+            "get_screen_context" -> if (parameters.isEmpty()) WhitelistDecision(true)
+                else WhitelistDecision(false, "$name does not accept parameters.")
+            "accessibility_click" -> if (parameters.int("node_id") != null) WhitelistDecision(true)
+                else WhitelistDecision(false, "accessibility_click needs an integer node_id.")
+            "accessibility_input" -> {
+                val text = parameters.string("text")
+                when {
+                    parameters.int("node_id") == null || text.isNullOrBlank() ->
+                        WhitelistDecision(false, "accessibility_input needs node_id and non-empty text.")
+                    !ScreenTextSafety.mayType(text) ->
+                        WhitelistDecision(false, "Omega will not type passwords, OTPs, card numbers, or other sensitive values.")
+                    else -> WhitelistDecision(true)
+                }
+            }
+            "accessibility_scroll" -> if (parameters.string("direction") in setOf("up", "down")) WhitelistDecision(true)
+                else WhitelistDecision(false, "Scroll direction must be up or down.")
+            "accessibility_swipe" -> if (parameters.string("direction") in setOf("left", "right", "up", "down")) WhitelistDecision(true)
+                else WhitelistDecision(false, "Swipe direction must be left, right, up, or down.")
             "press_back", "press_home" -> if (parameters.isEmpty()) {
                 WhitelistDecision(true)
             } else WhitelistDecision(false, "$name does not accept parameters.")
@@ -39,7 +61,8 @@ object ActionWhitelist {
 
     /** Sensitive tools always need a human confirmation, even if the model said local_tool. */
     fun requiresConfirmation(toolName: String?, parameters: JsonObject): Boolean =
-        toolName == "launch_intent" && parameters.string("action").equals("dial", ignoreCase = true)
+        (toolName == "launch_intent" && parameters.string("action").equals("dial", ignoreCase = true)) ||
+            toolName == "accessibility_click" || toolName == "accessibility_input"
 
     private fun checkLaunch(parameters: JsonObject): WhitelistDecision {
         val action = parameters.string("action")?.lowercase()

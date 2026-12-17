@@ -10,8 +10,7 @@ data class ChatTurn(val role: String, val content: String)
 class LlmException(message: String) : Exception(message)
 
 /**
- * Phase 2 abstraction. [CloudLlm] is the HTTP implementation; Phase 6 can add
- * an on-device LocalLlm behind the same interface without changing the UI.
+ * Shared contract for cloud and on-device model implementations.
  */
 interface LlmClient {
     /**

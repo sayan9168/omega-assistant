@@ -9,6 +9,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import com.omega.assistant.util.readableError
 import com.omega.assistant.util.recognizerErrorMessage
 import java.util.Locale
@@ -23,8 +24,8 @@ import java.util.Locale
  *  - TTS is stopped **before** listening so Omega does not hear itself speak,
  *  - [release] destroys both services (called from `VoiceViewModel.onCleared()`).
  *
- * The real `AccessibilityService` / foreground `Service` arrive in Phases 4-5;
- * this class is just a wrapper around platform services, not an app Service.
+ * Screen automation lives in `OmegaAccessibilityService`. This class wraps only
+ * STT/TTS; `OmegaForegroundService` provides the visible active-mic notification.
  */
 class VoiceEngine(context: Context) {
 
@@ -33,6 +34,7 @@ class VoiceEngine(context: Context) {
         fun onListeningChanged(listening: Boolean)
         fun onPartialTranscript(text: String)
         fun onFinalTranscript(text: String)
+        fun onSpeechCompleted()
         fun onError(message: String)
     }
 
@@ -75,6 +77,14 @@ class VoiceEngine(context: Context) {
                 } catch (ignored: Exception) {
                     // Keep the engine's default language.
                 }
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) {
+                        mainHandler.post { if (!released) listener?.onSpeechCompleted() }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) = Unit
+                })
                 pendingSpeech?.let { speakNow(it) }
                 pendingSpeech = null
             } else {
@@ -186,7 +196,8 @@ class VoiceEngine(context: Context) {
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
         override fun onEndOfSpeech() {
-            listener?.onListeningChanged(false)
+            // Keep the foreground notification until onResults/onError releases
+            // the recognizer; this callback only means the user paused speaking.
         }
 
         override fun onError(error: Int) {

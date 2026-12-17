@@ -1,15 +1,18 @@
 package com.omega.assistant.tools
 
+import com.omega.assistant.service.AccessibilityBridge
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Phase 3 stub; Phase 4 routes this through OmegaAccessibilityService. */
+/** Home navigation through the explicitly enabled accessibility service. */
 class PressHomeTool : Tool {
     override val name = "press_home"
-    override val description = "Press the Android Home button (available in Phase 4)."
+    override val description = "Press Android Home using Omega's enabled accessibility service."
     override val parameterSchema = JsonObject(
         mapOf("type" to JsonPrimitive("object"), "properties" to JsonObject(emptyMap()))
     )
-    override suspend fun execute(parameters: JsonObject) =
-        ToolResult(false, "Home navigation needs the accessibility service, coming in Phase 4.")
+    override suspend fun execute(parameters: JsonObject): ToolResult {
+        val result = AccessibilityBridge.pressHome()
+        return ToolResult(result.success, result.message)
+    }
 }
