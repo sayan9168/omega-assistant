@@ -1,5 +1,6 @@
 package com.omega.assistant.ui
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -33,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.omega.assistant.brain.AgentDirectory
 import com.omega.assistant.brain.LlmSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,7 +43,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-/** Cloud connection, on-device model import and optional background voice settings. */
+/** Provider, specialist-agent, action-confirmation, creator-video and voice settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -57,6 +60,10 @@ fun SettingsScreen(
     var keyVisible by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     var useLocalModel by remember { mutableStateOf(settings.useLocalModel) }
+    var agentMode by remember { mutableStateOf(settings.agentMode) }
+    var autoSafeActions by remember { mutableStateOf(settings.autoSafeActions) }
+    var creatorMediaName by remember { mutableStateOf(settings.creatorMediaName) }
+    var creatorMediaMessage by remember { mutableStateOf<String?>(null) }
     var localModelName by remember { mutableStateOf(File(settings.localModelPath).name) }
     var localModelMessage by remember { mutableStateOf<String?>(null) }
     var importingModel by remember { mutableStateOf(false) }
@@ -112,6 +119,34 @@ fun SettingsScreen(
         }
     }
 
+    val creatorVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val mime = context.contentResolver.getType(uri).orEmpty()
+                    if (!mime.startsWith("video/")) error("Choose a video file.")
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val name = withContext(Dispatchers.IO) {
+                        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            .orEmpty()
+                    }
+                    settings.creatorMediaUri = uri.toString()
+                    settings.creatorMediaMime = mime
+                    settings.creatorMediaName = name.ifBlank { "selected video" }
+                    creatorMediaName = settings.creatorMediaName
+                    creatorMediaMessage = "Video saved for user-approved share handoff."
+                } catch (error: Exception) {
+                    creatorMediaMessage = if (error is IllegalStateException) {
+                        error.message ?: "Could not select that video."
+                    } else {
+                        "Could not access that video. Choose it again and allow file access."
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -144,6 +179,70 @@ fun SettingsScreen(
                         useLocalModel = it
                         settings.useLocalModel = it
                         onLocalModelModeChanged(it)
+                    }
+                )
+            }
+
+            Text("Specialist agents", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Choose a task-focused agent. All profiles use the selected local model by default; cloud mode is manual and never an automatic fallback.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            AgentDirectory.profiles.forEach { profile ->
+                FilterChip(
+                    selected = agentMode == profile.id,
+                    onClick = {
+                        agentMode = profile.id
+                        settings.agentMode = profile.id
+                    },
+                    label = { Text(profile.title) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (agentMode == AgentDirectory.CREATOR) {
+                Text("Optional video for a share handoff", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (creatorMediaName.isBlank()) "No video selected. You can still draft/share text. The destination app always handles final review and publishing."
+                    else "Selected: $creatorMediaName",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    onClick = { creatorVideoPicker.launch(arrayOf("video/*")) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Choose a video") }
+                if (creatorMediaName.isNotBlank()) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.contentResolver.releasePersistableUriPermission(
+                                Uri.parse(settings.creatorMediaUri), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                        settings.creatorMediaUri = ""
+                        settings.creatorMediaMime = ""
+                        settings.creatorMediaName = ""
+                        creatorMediaName = ""
+                        creatorMediaMessage = "Video removed. Previously scheduled reminders may no longer attach it."
+                    }) { Text("Remove selected video") }
+                }
+                creatorMediaMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            }
+
+            Text("Action behavior",  style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Automatic for safe actions")
+                    Text(
+                        "When off, Omega asks before every tool action. When on, only allowlisted low-impact actions run automatically; screen taps, typing, calls and other high-impact actions still require confirmation.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = autoSafeActions,
+                    onCheckedChange = {
+                        autoSafeActions = it
+                        settings.autoSafeActions = it
                     }
                 )
             }

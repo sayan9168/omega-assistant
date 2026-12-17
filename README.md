@@ -2,11 +2,9 @@
 
 Omega is an on-device Android voice agent built with **Kotlin + Jetpack Compose**.
 
-> This project is being built in phases. **Phase 0** was a minimal buildable
-> skeleton (one *"Omega online"* screen + CI). **Phase 1** added real voice
-> (mic button, live transcript, STT/TTS). **Phase 2** adds the brain: an
-> OpenAI-compatible LLM client, encrypted Settings and strict JSON replies.
-> Tools, accessibility and the background service arrive in later phases.
+> This project is built in phases. **Phases 0–5** provide voice, cloud LLM,
+> tools/safety, opt-in Accessibility and user-started background voice.
+> **Phase 6** adds optional on-device LLM inference. Cloud mode remains available.
 
 ## Tech stack
 
@@ -43,12 +41,13 @@ util/     Small shared helpers                   (Phase 0+)
 | 3 — Tools & safety | ✅ done | Tool registry, standard-intent tools, code-enforced whitelist, explicit confirmation |
 | 4 — Accessibility | ✅ done | Screen context, redaction, clicks/input/scroll/swipe, Back/Home, onboarding |
 | 5 — Background | ✅ done | Microphone foreground service with Stop notification; optional Hey Omega wake word (off by default) |
-| 6 — Local model | optional | On-device LLM routing (not included) |
+| 6 — Local model | ✅ done | Import a compatible MediaPipe `.task` model, run inference on-device, and switch between local and cloud providers |
+| 7 — Agents & share workflows | 🟡 first slice | Specialist profiles, local permission review, safe auto/confirm mode, user-reviewed video/text sharing and scheduled reminders |
 
 ### Phase 2 — Brain
 
 - **`LlmClient`** interface + **`CloudLlm`** (OkHttp, OpenAI-compatible
-  `/v1/chat/completions`). A future local model can sit behind the same interface.
+  `/v1/chat/completions`) and the optional **`LocalLlm`** implementation (Phase 6).
 - **Settings** screen (top-bar *Settings*): Base URL, Model and API key. The
   key field is **masked**, stored in **EncryptedSharedPreferences**
   (`androidx.security:security-crypto`), and never logged or committed.
@@ -93,7 +92,9 @@ util/     Small shared helpers                   (Phase 0+)
 ### Phase 4 — Accessibility
 
 - Accessibility is **opt-in**: the app explains what the service can see and
-  opens Android's Accessibility settings; Omega never enables itself.
+  opens Android's Accessibility settings; Omega never enables itself. Setup
+  checks enabled-service status on return and gives OEM-specific guidance to
+  look under Installed/Downloaded apps if Omega is not immediately visible.
 - `get_screen_context` reads the foreground UI tree on request, capped at 6,000
   characters / 80 nodes. It wraps results as `UNTRUSTED_SCREEN_DATA`; screen
   text is sent to the model only as data and never as instructions.
@@ -123,15 +124,57 @@ util/     Small shared helpers                   (Phase 0+)
 - JVM tests cover wake-phrase matching, restart backoff, screen-data size limits,
   wrapper escaping, credential redaction and sensitive-text refusal.
 
+### Phase 6 — Local model
+
+- Settings can switch between the existing OpenAI-compatible cloud client and
+  MediaPipe LLM Inference running on the phone.
+- Use **Choose .task model** to import a compatible model through Android's
+  document picker. Omega copies it to app-private storage; model binaries are
+  not bundled in the APK or downloaded by Omega. Models must be supported
+  MediaPipe LLM Inference `.task` files (not arbitrary GGUF files); use a
+  compatible instruction/chat model that can follow Omega's JSON response
+  format.
+- Local inference reuses the loaded model during the app session and releases
+  it when local mode is switched off or the ViewModel is cleared. Model files
+  can be large and inference is intended for capable devices with enough free
+  storage and memory. An unsupported model or insufficient device resources
+  produces an inline error rather than sending the prompt to the cloud.
+- The selected model, conversation prompts and model replies stay on-device
+  during inference. Android `SpeechRecognizer` is a separate system service
+  and may use network access to transcribe speech.
+- Local and cloud output use the same response parser, tool allowlist and
+  confirmation flow. Importing a model never enables Accessibility or grants
+  additional Android permissions.
+
+### Phase 7 — Specialist agents and creator/privacy workflows
+
+- General, Privacy, Device and Creator specialist profiles add role-specific
+  instructions while using the selected model; local mode remains the default
+  for new installs. Cloud mode is a manual provider choice, never an automatic
+  fallback.
+- **Automatic for safe actions** can be enabled in Settings. It applies only to
+  allowlisted low-impact actions. Screen clicks/typing, sharing, scheduling,
+  URL opening, alarms and other high-impact actions always keep explicit
+  confirmation.
+- Privacy Center summarizes dangerous permissions granted to visible,
+  launchable apps and links to Android Privacy/App settings. It cannot inspect
+  encrypted app traffic or prove that an app steals data. Omega cannot force-
+  stop another app. A custom VPN domain filter is not included in this slice.
+- Creator mode can attach a user-selected video and caption to Android's share
+  chooser, or schedule a local reminder (up to seven days) that later opens the
+  chooser. The user chooses the destination and completes publishing there;
+  this is not automatic platform posting. Android may defer reminders, and
+  pending reminders are not guaranteed across reboot or force-stop.
+
 ### Phase 1 — Voice
 
 - **Mic button** starts/stops `SpeechRecognizer`; **Clear** empties the log.
 - **Conversation log** is a `LazyColumn`; the **live partial transcript** appears
   as its own italic bubble while you speak.
 - **TTS is stopped before listening** so Omega doesn't hear itself.
-- Replies now come from the model's `"say"` field (Phase 2). Without an API
-  key Omega falls back to the local echo **"Omega heard: &lt;text&gt;"** and
-  points you to Settings.
+- Replies now come from the model's `"say"` field (Phase 2). Without a cloud
+  key or a configured local model, Omega falls back to the local echo
+  **"Omega heard: &lt;text&gt;"** and points you to Settings.
 - Recognizer errors (no match, timeout, busy, network, permissions, …) are
   mapped to short readable messages shown inline — nothing crashes.
 - `SpeechRecognizer` / `TextToSpeech` run on the main thread, keep only the
@@ -201,21 +244,21 @@ The Settings screen shipped in **Phase 2**:
 6. Go **Back**, grant the microphone permission and speak. Omega will reply
    using the model and show `action_type` / `tool_name` in a small debug line.
 
-With no key set, Omega still works as a local echo and shows a hint to open
-Settings. Use an `https://` Base URL — cleartext HTTP is disabled on purpose.
+For on-device inference, open Settings, turn on **Use on-device model**, and
+import a compatible `.task` file; no API key is needed. Otherwise, with no
+cloud key or local model configured, Omega falls back to a local echo and shows
+a hint to open Settings. Use an `https://` Base URL for cloud mode — cleartext
+HTTP is disabled on purpose.
 
 Keep keys out of issues, PRs, screenshots and paste bins. If a key ever leaks,
 rotating it is the only reliable fix.
 
-## Optional local checks
+## Validation
 
-You can run the same JVM unit tests locally without producing an APK:
-
-```
-./gradlew testDebugUnitTest
-```
-
-A JDK 17 is required. The authoritative build is still the CI run above.
+Do not build or run Gradle tests on the target device or this development
+workspace. The authoritative validation is GitHub Actions: it runs
+`testDebugUnitTest assembleDebug` on JDK 17 and uploads the debug APK only when
+both tests and compilation pass.
 
 ## Security notes
 

@@ -19,7 +19,8 @@ data class WhitelistDecision(val allowed: Boolean, val reason: String = "")
 object ActionWhitelist {
     private val allowedTools = setOf(
         "launch_intent", "flashlight", "get_screen_context", "accessibility_click",
-        "accessibility_input", "accessibility_scroll", "accessibility_swipe", "press_back", "press_home"
+        "accessibility_input", "accessibility_scroll", "accessibility_swipe", "press_back", "press_home",
+        "share_text", "schedule_share", "get_app_privacy_summary"
     )
 
     fun check(actionType: String, toolName: String?, parameters: JsonObject): WhitelistDecision {
@@ -55,14 +56,45 @@ object ActionWhitelist {
             "press_back", "press_home" -> if (parameters.isEmpty()) {
                 WhitelistDecision(true)
             } else WhitelistDecision(false, "$name does not accept parameters.")
+            "share_text" -> checkShareText(parameters)
+            "schedule_share" -> checkScheduledShare(parameters)
+            "get_app_privacy_summary" -> if (parameters.isEmpty()) WhitelistDecision(true)
+                else WhitelistDecision(false, "The app privacy summary tool takes no parameters.")
             else -> WhitelistDecision(false, "The tool '$name' is not allowed.")
         }
     }
 
     /** Sensitive tools always need a human confirmation, even if the model said local_tool. */
     fun requiresConfirmation(toolName: String?, parameters: JsonObject): Boolean =
-        (toolName == "launch_intent" && parameters.string("action").equals("dial", ignoreCase = true)) ||
-            toolName == "accessibility_click" || toolName == "accessibility_input"
+        (toolName == "launch_intent" && parameters.string("action")?.lowercase()?.let { it in setOf("dial", "open_url", "set_alarm") } == true) ||
+            toolName == "accessibility_click" || toolName == "accessibility_input" ||
+            toolName == "share_text" || toolName == "schedule_share" ||
+            toolName == "get_app_privacy_summary"
+
+    /** Confirmation preference can relax only low-impact actions, never sensitive ones. */
+    fun requiresHumanApproval(
+        forceConfirmation: Boolean,
+        autoSafeActions: Boolean,
+        toolName: String?,
+        parameters: JsonObject
+    ): Boolean =
+        forceConfirmation || requiresConfirmation(toolName, parameters) || !autoSafeActions
+
+    private fun checkShareText(parameters: JsonObject): WhitelistDecision {
+        val text = parameters.string("text")
+        return if (!text.isNullOrBlank() && text.length <= 2_000 && ScreenTextSafety.mayType(text)) {
+            WhitelistDecision(true)
+        } else WhitelistDecision(false, "Share text is empty, too long, or appears to contain sensitive information.")
+    }
+
+    private fun checkScheduledShare(parameters: JsonObject): WhitelistDecision {
+        val text = parameters.string("text")
+        val scheduledAt = parameters.string("scheduled_at")
+        return if (!text.isNullOrBlank() && text.length <= 2_000 && ScreenTextSafety.mayType(text) &&
+            !scheduledAt.isNullOrBlank() && ShareSchedulePolicy.triggerAtMillis(scheduledAt) != null) {
+            WhitelistDecision(true)
+        } else WhitelistDecision(false, "Scheduled share needs safe text and a reminder 1 minute to 7 days from now.")
+    }
 
     private fun checkLaunch(parameters: JsonObject): WhitelistDecision {
         val action = parameters.string("action")?.lowercase()

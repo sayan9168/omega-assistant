@@ -41,7 +41,19 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug
+        shell: bash
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle-ci.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::group::Gradle failure summary"
+            grep -E '(^e: |^FAILURE:|What went wrong:|Execution failed for task|Unresolved reference|Compilation error|There were failing tests|FAILED)' gradle-ci.log \
+              | sed -E 's/\x1B\[[0-9;]*[mK]//g' | tail -n 40 \
+              | while IFS= read -r line; do echo "::error::$line"; done
+            echo "::endgroup::"
+          fi
+          exit "$status"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v6

@@ -3,10 +3,7 @@ package com.omega.assistant.brain
 import android.content.Context
 
 /**
- * Loads `assets/omega_system_prompt.txt` and fills the tools placeholder.
- *
- * Phase 3 will pass the real ToolRegistry description in [toolsText]; until
- * then the model is told plainly that no tools exist, so it uses respond_text.
+ * Loads `assets/omega_system_prompt.txt` and fills the current allowlisted tool list.
  */
 object SystemPrompt {
 

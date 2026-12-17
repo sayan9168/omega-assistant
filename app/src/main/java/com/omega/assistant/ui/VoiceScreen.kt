@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -63,11 +65,13 @@ import com.omega.assistant.util.readableError
 fun VoiceScreen(
     viewModel: VoiceViewModel = viewModel(),
     onOpenSettings: () -> Unit = {},
-    onOpenAccessibilitySetup: () -> Unit = {}
+    onOpenAccessibilitySetup: () -> Unit = {},
+    onOpenPrivacyCenter: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val listState = rememberLazyListState()
+    var moreMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
     var permissionGranted by rememberSaveable { mutableStateOf(isMicGranted(context)) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -152,9 +156,22 @@ fun VoiceScreen(
             TopAppBar(
                 title = { Text("Omega") },
                 actions = {
-                    TextButton(onClick = onOpenAccessibilitySetup) { Text("Accessibility") }
                     TextButton(onClick = onOpenSettings) { Text("Settings") }
                     TextButton(onClick = { viewModel.clear() }) { Text("Clear") }
+                    TextButton(onClick = { moreMenuExpanded = true }) { Text("More") }
+                    DropdownMenu(
+                        expanded = moreMenuExpanded,
+                        onDismissRequest = { moreMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Accessibility setup") },
+                            onClick = { moreMenuExpanded = false; onOpenAccessibilitySetup() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Privacy review") },
+                            onClick = { moreMenuExpanded = false; onOpenPrivacyCenter() }
+                        )
+                    }
                 }
             )
         },

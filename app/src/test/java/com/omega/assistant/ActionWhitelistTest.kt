@@ -53,14 +53,73 @@ class ActionWhitelistTest {
         assertFalse(ActionWhitelist.check(ActionType.LOCAL_TOOL, "launch_intent", obj("action" to "set_alarm", "hour" to 25, "minute" to 15)).allowed)
     }
 
-    @Test fun dialAlwaysNeedsConfirmation() {
+    @Test fun highImpactLaunchActionsAlwaysNeedConfirmation() {
         assertTrue(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "dial")))
-        assertFalse(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "open_url")))
+        assertTrue(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "open_url")))
+        assertTrue(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "set_alarm")))
+        assertFalse(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "open_app")))
     }
 
     @Test fun screenClickAndInputAlwaysNeedConfirmation() {
         assertTrue(ActionWhitelist.requiresConfirmation("accessibility_click", obj("node_id" to 2)))
         assertTrue(ActionWhitelist.requiresConfirmation("accessibility_input", obj("node_id" to 2, "text" to "Hello")))
+    }
+
+    @Test fun safeActionsCanBeAutomaticOnlyWhenUserEnablesIt() {
+        val parameters = obj("on" to true)
+        assertTrue(ActionWhitelist.requiresHumanApproval(false, false, "flashlight", parameters))
+        assertFalse(ActionWhitelist.requiresHumanApproval(false, true, "flashlight", parameters))
+    }
+
+    @Test fun sensitiveActionsAlwaysRequireApprovalInAutomaticMode() {
+        assertTrue(ActionWhitelist.requiresHumanApproval(
+            false, true, "accessibility_click", obj("node_id" to 4)
+        ))
+        assertTrue(ActionWhitelist.requiresHumanApproval(
+            false, true, "launch_intent", obj("action" to "dial")
+        ))
+        assertTrue(ActionWhitelist.requiresHumanApproval(
+            true, true, "flashlight", obj("on" to true)
+        ))
+    }
+
+    @Test fun privacySummaryRequiresConfirmationAndNoParameters() {
+        assertTrue(ActionWhitelist.requiresHumanApproval(
+            false, true, "get_app_privacy_summary", JsonObject(emptyMap())
+        ))
+        assertTrue(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL, "get_app_privacy_summary", JsonObject(emptyMap())
+        ).allowed)
+        assertFalse(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL, "get_app_privacy_summary", obj("package" to "com.example")
+        ).allowed)
+    }
+
+    @Test fun shareAndScheduledShareRequireConfirmationEvenInAutomaticMode() {
+        assertTrue(ActionWhitelist.requiresHumanApproval(
+            false, true, "share_text", obj("text" to "A new post")
+        ))
+        assertTrue(ActionWhitelist.requiresHumanApproval(
+            false, true, "schedule_share", obj("text" to "A new post", "scheduled_at" to java.time.LocalDateTime.now().plusMinutes(30).toString())
+        ))
+    }
+
+    @Test fun shareTextAndScheduleAreValidated() {
+        assertTrue(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL, "share_text", obj("text" to "A new post")
+        ).allowed)
+        assertTrue(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL, "schedule_share", obj(
+                "text" to "A new post",
+                "scheduled_at" to java.time.LocalDateTime.now().plusMinutes(30).toString()
+            )
+        ).allowed)
+        assertFalse(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL, "schedule_share", obj("text" to "A new post", "scheduled_at" to "yesterday")
+        ).allowed)
+        assertFalse(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL, "share_text", obj("text" to "OTP 123456")
+        ).allowed)
     }
 
     @Test fun sensitiveTextIsBlockedBeforeToolRuns() {
