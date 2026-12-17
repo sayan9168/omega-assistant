@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.net.Uri
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -102,9 +104,33 @@ fun AccessibilitySetupScreen(onBack: () -> Unit) {
             }
             if (!enabled) {
                 Text(
-                    "If Omega is missing from the list, confirm Omega is installed and updated, then look under Installed/Downloaded apps. " +
-                        "On some phones, Android may require allowing a restricted setting from Omega's App info screen. " +
-                        "Omega cannot grant this access itself.",
+                    "Seeing “Restricted setting” when you switch Omega on? This is an Android security block, often shown for apps installed from outside an app store. Android does not let Omega dismiss or bypass it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    "To continue: open Omega's App info, tap the ⋮ menu, choose “Allow restricted settings” and confirm your screen lock if asked. Then return here, open Accessibility settings, find Omega under Installed/Downloaded apps, and enable its service. Menu names vary by phone. Only allow this if you trust where this app came from.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        settingsError = try {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            null
+                        } catch (_: Exception) {
+                            "Could not open Omega App info. Find Omega in Android Settings > Apps."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Open Omega App info") }
+                Text(
+                    "If “Allow restricted settings” is not available, your Android version or phone maker may use a different flow. Check Android Settings > Apps > Omega, then return and try Accessibility settings again. This approval must be done by you in system Settings.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
