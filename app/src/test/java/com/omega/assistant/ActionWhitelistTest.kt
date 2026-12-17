@@ -51,6 +51,19 @@ class ActionWhitelistTest {
         assertFalse(ActionWhitelist.requiresConfirmation("launch_intent", obj("action" to "open_url")))
     }
 
+    @Test fun screenClickAndInputAlwaysNeedConfirmation() {
+        assertTrue(ActionWhitelist.requiresConfirmation("accessibility_click", obj("node_id" to 2)))
+        assertTrue(ActionWhitelist.requiresConfirmation("accessibility_input", obj("node_id" to 2, "text" to "Hello")))
+    }
+
+    @Test fun sensitiveTextIsBlockedBeforeToolRuns() {
+        assertFalse(ActionWhitelist.check(
+            ActionType.LOCAL_TOOL,
+            "accessibility_input",
+            obj("node_id" to 2, "text" to "1234")
+        ).allowed)
+    }
+
     private fun obj(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {
         for ((key, value) in pairs) when (value) {
             is String -> put(key, value)

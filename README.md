@@ -41,11 +41,11 @@ util/     Small shared helpers                   (Phase 0+)
 | 1 — Voice | ✅ done | Mic button, live partial transcript, conversation log, Clear, STT/TTS, `RECORD_AUDIO` permission |
 | 2 — Brain | ✅ done | `LlmClient` + `CloudLlm` (OkHttp), Settings, encrypted API key, strict JSON parser, 10-turn history |
 | 3 — Tools & safety | ✅ done | Tool registry, standard-intent tools, code-enforced whitelist, explicit confirmation |
-| 4 — Accessibility | planned | Screen context, clicks, onboarding |
-| 5 — Background | planned | Foreground service, wake word |
-| 6 — Local model | optional | On-device LLM routing |
+| 4 — Accessibility | ✅ done | Screen context, redaction, clicks/input/scroll/swipe, Back/Home, onboarding |
+| 5 — Background | ✅ done | Microphone foreground service with Stop notification; optional Hey Omega wake word (off by default) |
+| 6 — Local model | optional | On-device LLM routing (not included) |
 
-### Phase 2 — Brain (current)
+### Phase 2 — Brain
 
 - **`LlmClient`** interface + **`CloudLlm`** (OkHttp, OpenAI-compatible
   `/v1/chat/completions`). A future local model can sit behind the same interface.
@@ -70,14 +70,14 @@ util/     Small shared helpers                   (Phase 0+)
 - Cleartext (`http://`) is deliberately **not** enabled; use an `https://`
   Base URL so the key is never sent in the clear.
 
-### Phase 3 — Tools & safety (current)
+### Phase 3 — Tools & safety
 
 - `Tool` + `ToolRegistry` expose a constrained list and inject its schemas into
   `{{TOOLS_INJECTED_BY_APP}}` in the system prompt.
 - Tools use standard Android APIs only: `launch_intent` (open visible app by
   name/package, set alarm via `AlarmClock`, open validated HTTP(S) URL, open
   dial screen), flashlight (`CameraManager.setTorchMode`), and `press_back` /
-  `press_home` stubs (accessibility comes in Phase 4).
+  `press_home` through the opt-in accessibility service (Phase 4).
 - `ActionWhitelist` runs in app code before **every** tool call, checks action
   type, exact tool name, parameters, alarm ranges, phone characters and URL
   scheme/host. Model output never expands the allowed capabilities.
@@ -86,10 +86,40 @@ util/     Small shared helpers                   (Phase 0+)
   dialog. Only an explicit `yes` runs it; No, dialog dismissal, a 30-second
   timeout or any other spoken answer refuses the action.
 - Tools catch errors and return readable results. They never place a call or
-  perform an unlisted action. `press_back` and `press_home` safely report that
-  Phase 4 is needed.
+  perform an unlisted action.
 - JVM unit tests cover allowlist decisions, invalid URLs/parameters and
   confirmation fail-closed behavior.
+
+### Phase 4 — Accessibility
+
+- Accessibility is **opt-in**: the app explains what the service can see and
+  opens Android's Accessibility settings; Omega never enables itself.
+- `get_screen_context` reads the foreground UI tree on request, capped at 6,000
+  characters / 80 nodes. It wraps results as `UNTRUSTED_SCREEN_DATA`; screen
+  text is sent to the model only as data and never as instructions.
+- Password nodes and labels suggesting passwords, OTPs, card numbers, CVVs,
+  PINs or account numbers are excluded. Likely 4+ digit secrets are redacted.
+  Omega refuses to type these values and never reads screen context aloud.
+- `accessibility_click`, `accessibility_input`, `accessibility_scroll`,
+  `accessibility_swipe`, `press_back`, `press_home`. Click/input require a
+  spoken question and Yes/No dialog; only explicit Yes proceeds.
+- After important UI actions, Omega checks screen context; if the check fails,
+  it retries the **read** once (never repeats a possibly destructive tap), then
+  reports that the screen is unreadable.
+- Secure/blank screens with no accessible content are reported as unreadable.
+
+### Phase 5 — Background voice
+
+- Mic sessions run alongside a microphone **foreground service**, with an
+  ongoing notification and visible **Stop** action. Android 14 microphone
+  service type/permissions are declared. On Android 13+, Omega asks for
+  notification permission before starting the mic so Stop stays visible.
+- Optional **Hey Omega** wake word is **off by default**. Enabling it keeps the
+  microphone active through Android's speech recognizer and the persistent
+  Stop notification. Speech recognition may use network and battery; turn it
+  off in Settings or tap Stop at any time.
+- No boot auto-start or hidden listening. Wake-word listening starts only after
+  the user opts in while the app is open.
 
 ### Phase 1 — Voice
 

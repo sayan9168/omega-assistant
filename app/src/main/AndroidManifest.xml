@@ -13,6 +13,11 @@
     <!-- Required by Android for CameraManager.setTorchMode (flashlight tool). -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Phase 5: user-started microphone foreground service + visible notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Optional, so the app still installs on devices without a microphone. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -36,8 +41,8 @@
     </queries>
 
     <!--
-        AccessibilityService and the foreground service are declared in
-        Phases 4-5. Nothing is hidden here: only standard platform APIs.
+        Accessibility is strictly opt-in in Android Settings. No hidden APIs,
+        no root, no broad package visibility, and no automatic service enabling.
     -->
     <application
         android:allowBackup="false"
@@ -48,6 +53,24 @@
         android:theme="@style/Theme.Omega">
 
         <!-- allowBackup=false: later phases store encrypted secrets on-device. -->
+
+        <service
+            android:name=".service.OmegaAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/omega_accessibility_service" />
+        </service>
+
+        <service
+            android:name=".service.OmegaForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <activity
             android:name=".MainActivity"

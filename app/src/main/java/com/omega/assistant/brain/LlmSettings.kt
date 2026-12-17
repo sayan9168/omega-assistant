@@ -45,6 +45,11 @@ class LlmSettings(context: Context) {
         get() = read(KEY_API_KEY, "")
         set(value) = write(KEY_API_KEY, value.trim())
 
+    /** Optional continuous wake-word recognition; off by default. */
+    var wakeWordEnabled: Boolean
+        get() = read(KEY_WAKE_WORD, "false").toBooleanStrictOrNull() ?: false
+        set(value) = write(KEY_WAKE_WORD, value.toString())
+
     /** True when enough information exists to attempt a request. */
     fun isConfigured(): Boolean =
         baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()
@@ -70,6 +75,7 @@ class LlmSettings(context: Context) {
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_MODEL = "model"
         private const val KEY_API_KEY = "api_key"
+        private const val KEY_WAKE_WORD = "wake_word_enabled"
 
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"

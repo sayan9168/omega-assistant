@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -12,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -20,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -32,12 +35,18 @@ import com.omega.assistant.brain.LlmSettings
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(settings: LlmSettings, onBack: () -> Unit) {
+fun SettingsScreen(
+    settings: LlmSettings,
+    onBack: () -> Unit,
+    onWakeWordChanged: (Boolean) -> String? = { null }
+) {
     var baseUrl by remember { mutableStateOf(settings.baseUrl) }
     var model by remember { mutableStateOf(settings.model) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var keyVisible by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var wakeWordEnabled by remember { mutableStateOf(settings.wakeWordEnabled) }
+    var wakeWordError by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -112,6 +121,27 @@ fun SettingsScreen(settings: LlmSettings, onBack: () -> Unit) {
             if (saved) {
                 Text("Saved on this device.", color = MaterialTheme.colorScheme.primary)
             }
+
+            Text("Background voice", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Hey Omega wake word")
+                    Text(
+                        "Off by default. When on, the microphone stays active and Android speech recognition may use network and battery. A persistent notification with Stop remains visible.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = wakeWordEnabled,
+                    onCheckedChange = { enabled ->
+                        val error = onWakeWordChanged(enabled)
+                        wakeWordError = error
+                        if (error == null) wakeWordEnabled = enabled
+                    }
+                )
+            }
+            wakeWordError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             Text(
                 text = "The API key is masked here, stored only on this device in " +

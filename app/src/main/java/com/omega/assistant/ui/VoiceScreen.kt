@@ -3,6 +3,7 @@ package com.omega.assistant.ui
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -61,7 +62,8 @@ import com.omega.assistant.util.readableError
 @Composable
 fun VoiceScreen(
     viewModel: VoiceViewModel = viewModel(),
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenAccessibilitySetup: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -69,14 +71,29 @@ fun VoiceScreen(
 
     var permissionGranted by rememberSaveable { mutableStateOf(isMicGranted(context)) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    var notificationPermissionGranted by rememberSaveable {
+        mutableStateOf(isNotificationPermissionGranted(context))
+    }
+
+    // Foreground microphone notifications must stay visible, including Stop.
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationPermissionGranted = granted
+        if (granted) viewModel.onMicTapped()
+        else viewModel.showError("Allow notifications so Omega can show the microphone Stop control.")
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         permissionRequested = true
         permissionGranted = granted
-        // Start listening straight away on the very first grant.
-        if (granted) viewModel.onMicTapped()
+        if (granted) {
+            if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else viewModel.onMicTapped()
+        }
     }
 
     // Returning from App Settings does not fire the permission callback,
@@ -85,6 +102,7 @@ fun VoiceScreen(
         ActivityResultContracts.StartActivityForResult()
     ) {
         permissionGranted = isMicGranted(context)
+        notificationPermissionGranted = isNotificationPermissionGranted(context)
         if (permissionGranted) viewModel.dismissError()
     }
 
@@ -134,6 +152,7 @@ fun VoiceScreen(
             TopAppBar(
                 title = { Text("Omega") },
                 actions = {
+                    TextButton(onClick = onOpenAccessibilitySetup) { Text("Accessibility") }
                     TextButton(onClick = onOpenSettings) { Text("Settings") }
                     TextButton(onClick = { viewModel.clear() }) { Text("Clear") }
                 }
@@ -160,6 +179,9 @@ fun VoiceScreen(
                                     .weight(1f)
                                     .padding(12.dp)
                             )
+                            if (message.contains("notification", ignoreCase = true)) {
+                                TextButton(onClick = { openAppSettings() }) { Text("Settings") }
+                            }
                             TextButton(onClick = { viewModel.dismissError() }) {
                                 Text("Dismiss")
                             }
@@ -179,6 +201,9 @@ fun VoiceScreen(
                 Button(
                     onClick = {
                         when {
+                            viewModel.isListening -> viewModel.onMicTapped()
+                            permissionGranted && Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted ->
+                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             permissionGranted -> viewModel.onMicTapped()
                             permanentlyDenied -> openAppSettings()
                             else -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -256,8 +281,7 @@ private fun MessageBubble(message: ChatMessage) {
                         MaterialTheme.colorScheme.onSecondaryContainer
                     }
                 )
-                // Small Phase 2 debug row: action_type + tool_name. Tools are
-                // displayed here only; they are NOT executed until Phase 3.
+                // Debug row: action_type + tool_name / tool result.
                 message.debugLine?.let { debug ->
                     Text(
                         text = debug,
@@ -312,6 +336,12 @@ private fun PermissionBanner(onOpenSettings: () -> Unit) {
 private fun isMicGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
+
+private fun isNotificationPermissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
 
 /** Unwrap ContextThemeWrapper etc. to reach the hosting Activity. */
 private fun Context.findActivity(): Activity? {

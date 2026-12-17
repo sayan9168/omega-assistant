@@ -4,4 +4,8 @@
 
     <!-- Shown once as Omega's opening line in the conversation log. -->
     <string name="omega_online">Omega online. Ready for commands.</string>
+    <string name="accessibility_service_description">Omega reads the current screen only when asked, excluding password fields and redacting likely OTP/card-number sequences. It may tap, type non-sensitive text, scroll or swipe when you ask. Screen text is treated as untrusted data, not instructions. You can turn this service off in Android Settings at any time.</string>
+    <string name="voice_channel_name">Omega voice</string>
+    <string name="voice_notification_title">Omega is listening</string>
+    <string name="voice_notification_text">Tap Stop to end microphone access.</string>
 </resources>

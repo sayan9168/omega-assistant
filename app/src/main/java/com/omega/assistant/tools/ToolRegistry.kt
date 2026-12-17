@@ -46,15 +46,20 @@ class ToolRegistry(private val tools: List<Tool>) {
     }
 
     companion object {
-        /** The Phase 3 tool set. press_back / press_home are stubs until Phase 4. */
+        /** Standard-intent and opt-in accessibility tools. */
         fun default(context: Context): ToolRegistry {
             val app = context.applicationContext
             return ToolRegistry(
                 listOf(
                     LaunchIntentTool(app),
                     FlashlightTool(app),
-                    PressBackTool(),
-                    PressHomeTool()
+                    GetScreenContextTool(),
+                    AccessibilityClickTool(),
+                    AccessibilityInputTool(),
+                    AccessibilityScrollTool(),
+                    AccessibilitySwipeTool(),
+                    AccessibilityBackTool(),
+                    AccessibilityHomeTool()
                 )
             )
         }
