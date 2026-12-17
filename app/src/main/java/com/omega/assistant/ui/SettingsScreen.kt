@@ -1,11 +1,15 @@
 package com.omega.assistant.ui
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -21,40 +25,98 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.omega.assistant.brain.LlmSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
-/**
- * Phase 2 settings: Base URL, Model and API key.
- * The key is masked by default and is never logged.
- */
+/** Cloud connection, on-device model import and optional background voice settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: LlmSettings,
     onBack: () -> Unit,
-    onWakeWordChanged: (Boolean) -> String? = { null }
+    onWakeWordChanged: (Boolean) -> String? = { null },
+    onLocalModelModeChanged: (Boolean) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var baseUrl by remember { mutableStateOf(settings.baseUrl) }
     var model by remember { mutableStateOf(settings.model) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var keyVisible by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var useLocalModel by remember { mutableStateOf(settings.useLocalModel) }
+    var localModelName by remember { mutableStateOf(File(settings.localModelPath).name) }
+    var localModelMessage by remember { mutableStateOf<String?>(null) }
+    var importingModel by remember { mutableStateOf(false) }
     var wakeWordEnabled by remember { mutableStateOf(settings.wakeWordEnabled) }
     var wakeWordError by remember { mutableStateOf<String?>(null) }
+
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            importingModel = true
+            localModelMessage = null
+            scope.launch {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val displayName = context.contentResolver.query(
+                            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }.orEmpty()
+                        if (!displayName.endsWith(".task", ignoreCase = true)) {
+                            error("Choose a MediaPipe .task model file.")
+                        }
+                        val modelDir = File(context.filesDir, "models").apply { mkdirs() }
+                        val temp = File(modelDir, "omega-model.task.tmp")
+                        val destination = File(modelDir, "omega-model.task")
+                        try {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: error("Omega could not open that model file.")
+                            input.use { source ->
+                                FileOutputStream(temp).use { output -> source.copyTo(output) }
+                            }
+                            if (temp.length() == 0L) error("The selected model file is empty.")
+                            if (destination.exists() && !destination.delete()) error("Could not replace the previous model.")
+                            if (!temp.renameTo(destination)) error("Could not save the model in Omega's private storage.")
+                            destination
+                        } catch (error: Exception) {
+                            temp.delete()
+                            throw error
+                        }
+                    }
+                    settings.localModelPath = imported.absolutePath
+                    localModelName = imported.name
+                    localModelMessage = "Model copied into Omega's private app storage."
+                } catch (error: Exception) {
+                    localModelMessage = if (error is IllegalStateException) {
+                        error.message ?: "Could not import that model."
+                    } else {
+                        "Could not import the model. Check that the file is readable and there is enough free storage."
+                    }
+                } finally {
+                    importingModel = false
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Settings") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }
             )
         }
     ) { innerPadding ->
@@ -67,59 +129,84 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Model connection", style = MaterialTheme.typography.titleMedium)
-
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it; saved = false },
-                label = { Text("Base URL") },
-                supportingText = { Text("OpenAI-compatible root ending in /v1. Use https://.") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = model,
-                onValueChange = { model = it; saved = false },
-                label = { Text("Model") },
-                supportingText = { Text("For example: gpt-4o-mini") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it; saved = false },
-                label = { Text("API key") },
-                supportingText = { Text("Stored encrypted on this device only.") },
-                // Masked in the UI; the user can briefly reveal it.
-                visualTransformation = if (keyVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    TextButton(onClick = { keyVisible = !keyVisible }) {
-                        Text(if (keyVisible) "Hide" else "Show")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Use on-device model")
+                    Text(
+                        "Runs model inference on this phone; model prompts and replies are not sent to a model server. Android speech recognition may separately use network. Large models need substantial free storage and memory.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = useLocalModel,
+                    onCheckedChange = {
+                        useLocalModel = it
+                        settings.useLocalModel = it
+                        onLocalModelModeChanged(it)
                     }
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(
-                onClick = {
-                    settings.baseUrl = baseUrl
-                    settings.model = model
-                    settings.apiKey = apiKey
-                    saved = true
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Save")
+                )
             }
 
-            if (saved) {
-                Text("Saved on this device.", color = MaterialTheme.colorScheme.primary)
+            if (useLocalModel) {
+                Text("On-device model", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (localModelName.isBlank()) "No model imported yet. Choose a MediaPipe LLM Inference .task model, such as a supported Gemma instruction model."
+                    else "Imported model: $localModelName",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Button(
+                    onClick = { modelPicker.launch(arrayOf("*/*")) },
+                    enabled = !importingModel,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (importingModel) "Importing model…" else "Choose .task model") }
+                localModelMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            } else {
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it; saved = false },
+                    label = { Text("Base URL") },
+                    supportingText = { Text("OpenAI-compatible root ending in /v1. Use https://.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it; saved = false },
+                    label = { Text("Model") },
+                    supportingText = { Text("For example: gpt-4o-mini") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it; saved = false },
+                    label = { Text("API key") },
+                    supportingText = { Text("Stored encrypted on this device only.") },
+                    visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(onClick = { keyVisible = !keyVisible }) {
+                            Text(if (keyVisible) "Hide" else "Show")
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        settings.baseUrl = baseUrl
+                        settings.model = model
+                        settings.apiKey = apiKey
+                        saved = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save") }
+                if (saved) Text("Saved on this device.", color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "The API key is masked here, stored in EncryptedSharedPreferences, never logged or committed, and sent only to the Base URL you set.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Text("Background voice", style = MaterialTheme.typography.titleMedium)
@@ -142,14 +229,6 @@ fun SettingsScreen(
                 )
             }
             wakeWordError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-            Text(
-                text = "The API key is masked here, stored only on this device in " +
-                    "EncryptedSharedPreferences, never logged, and never committed " +
-                    "to the repository. It is sent only to the Base URL you set above.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

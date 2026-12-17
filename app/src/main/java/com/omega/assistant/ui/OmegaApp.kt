@@ -21,7 +21,8 @@ fun OmegaApp() {
         "settings" -> SettingsScreen(
             settings = voiceViewModel.settings,
             onBack = { screen = "voice" },
-            onWakeWordChanged = voiceViewModel::setWakeWordEnabled
+            onWakeWordChanged = voiceViewModel::setWakeWordEnabled,
+            onLocalModelModeChanged = voiceViewModel::onLocalModelModeChanged
         )
         "accessibility" -> AccessibilitySetupScreen(onBack = { screen = "voice" })
         else -> VoiceScreen(

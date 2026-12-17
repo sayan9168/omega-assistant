@@ -45,6 +45,16 @@ class LlmSettings(context: Context) {
         get() = read(KEY_API_KEY, "")
         set(value) = write(KEY_API_KEY, value.trim())
 
+    /** App-private path to a user-selected MediaPipe `.task` model, if installed. */
+    var localModelPath: String
+        get() = read(KEY_LOCAL_MODEL_PATH, "")
+        set(value) = write(KEY_LOCAL_MODEL_PATH, value)
+
+    /** Choose on-device inference instead of the OpenAI-compatible cloud client. */
+    var useLocalModel: Boolean
+        get() = read(KEY_USE_LOCAL_MODEL, "false").toBooleanStrictOrNull() ?: false
+        set(value) = write(KEY_USE_LOCAL_MODEL, value.toString())
+
     /** Optional continuous wake-word recognition; off by default. */
     var wakeWordEnabled: Boolean
         get() = read(KEY_WAKE_WORD, "false").toBooleanStrictOrNull() ?: false
@@ -76,6 +86,8 @@ class LlmSettings(context: Context) {
         private const val KEY_MODEL = "model"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
+        private const val KEY_LOCAL_MODEL_PATH = "local_model_path"
+        private const val KEY_USE_LOCAL_MODEL = "use_local_model"
 
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"

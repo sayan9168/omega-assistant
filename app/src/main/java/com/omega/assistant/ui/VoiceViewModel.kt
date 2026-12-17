@@ -19,6 +19,7 @@ import com.omega.assistant.brain.CloudLlm
 import com.omega.assistant.brain.LlmClient
 import com.omega.assistant.brain.LlmException
 import com.omega.assistant.brain.LlmSettings
+import com.omega.assistant.brain.LocalLlm
 import com.omega.assistant.brain.OmegaResponse
 import com.omega.assistant.brain.SystemPrompt
 import com.omega.assistant.safety.ActionWhitelist
@@ -62,6 +63,8 @@ class VoiceViewModel(private val app: Application) :
     private val confirmationHandler = Handler(Looper.getMainLooper())
     private var confirmationTimeout: Runnable? = null
     private val history = mutableListOf<ChatTurn>()
+    private var localLlm: LocalLlm? = null
+    private var localLlmPath: String? = null
 
     private val _messages = mutableStateListOf<ChatMessage>()
     val messages: List<ChatMessage> get() = _messages
@@ -258,10 +261,31 @@ class VoiceViewModel(private val app: Application) :
 
     // ---- Phase 2 brain ------------------------------------------------------
 
+    fun onLocalModelModeChanged(enabled: Boolean) {
+        settings.useLocalModel = enabled
+        if (!enabled) {
+            localLlm?.close()
+            localLlm = null
+            localLlmPath = null
+        }
+    }
+
+    private fun localLlmForCurrentModel(): LocalLlm {
+        val path = settings.localModelPath
+        if (localLlmPath != path) {
+            localLlm?.close()
+            localLlm = LocalLlm(app, java.io.File(path))
+            localLlmPath = path
+        }
+        return checkNotNull(localLlm)
+    }
+
     private fun generateReply(text: String) {
-        // With no key configured the voice loop still works: echo locally and
-        // point the user to Settings. Never attempt a request without a key.
-        if (!settings.isConfigured()) {
+        if (settings.useLocalModel && settings.localModelPath.isBlank()) {
+            errorMessage = "Import a supported on-device .task model in Settings first."
+            return
+        }
+        if (!settings.useLocalModel && !settings.isConfigured()) {
             errorMessage = "Add your API key, Base URL and Model in Settings first."
             val fallback = echoReply(text)
             addMessage(fallback, fromOmega = true, debugLine = "local echo (no model configured)")
@@ -273,7 +297,11 @@ class VoiceViewModel(private val app: Application) :
         viewModelScope.launch {
             try {
                 // Built per request so a Settings change takes effect immediately.
-                val client: LlmClient = CloudLlm(settings.baseUrl, settings.model, settings.apiKey)
+                val client: LlmClient = if (settings.useLocalModel) {
+                    localLlmForCurrentModel()
+                } else {
+                    CloudLlm(settings.baseUrl, settings.model, settings.apiKey)
+                }
                 val response = client.complete(systemPrompt, history.toList(), text)
 
                 val spoken = response.say?.takeIf { it.isNotBlank() }?.let(::sanitizeModelSay)
@@ -430,6 +458,8 @@ class VoiceViewModel(private val app: Application) :
         VoiceSessionController.unregister()
         if (!settings.wakeWordEnabled) VoiceSessionController.stop(app)
         engine.release()
+        localLlm?.close()
+        localLlm = null
         super.onCleared()
     }
 
