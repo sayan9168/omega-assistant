@@ -215,7 +215,7 @@ class VoiceViewModel(private val app: Application) :
 
     override fun onPartialTranscript(text: String) {
         // Keep possible OTP/card/ID values redacted even in the live bubble.
-        partialTranscript = ScreenTextSafety.redact(text).take(MAX_SAFE_UTTERANCE_CHARS)
+        partialTranscript = ScreenTextSafety.redact(text).take(ScreenTextSafety.MAX_SAFE_TEXT_CHARS)
     }
 
     override fun onFinalTranscript(text: String) {
@@ -225,7 +225,7 @@ class VoiceViewModel(private val app: Application) :
 
         // Do not forward or retain utterances that look like credentials,
         // OTPs, card numbers or other sensitive values.
-        if (safeText == SENSITIVE_OMITTED) {
+        if (safeText == ScreenTextSafety.SENSITIVE_OMITTED) {
             val notice = "Omega omitted sensitive information and did not send it to the model."
             addMessage(notice, fromOmega = true)
             engine.speak(notice)
@@ -243,18 +243,11 @@ class VoiceViewModel(private val app: Application) :
         generateReply(safeText)
     }
 
-    private fun sanitizeUserText(text: String): String = when {
-        // Conservative: omit utterances mentioning a credential label rather
-        // than risk forwarding its following value to the cloud model.
-        ScreenTextSafety.isSensitiveLabel(text) -> SENSITIVE_OMITTED
-        ScreenTextSafety.containsSensitiveValue(text) -> SENSITIVE_OMITTED
-        else -> ScreenTextSafety.redact(text).take(MAX_SAFE_UTTERANCE_CHARS)
-    }
+    private fun sanitizeUserText(text: String): String =
+        ScreenTextSafety.sanitizeUserUtterance(text)
 
-    private fun sanitizeModelSay(text: String): String = when {
-        ScreenTextSafety.containsSensitiveValue(text) -> "Omega omitted possible sensitive information."
-        else -> ScreenTextSafety.redact(text).take(MAX_SAFE_UTTERANCE_CHARS)
-    }
+    private fun sanitizeModelSay(text: String): String =
+        ScreenTextSafety.sanitizeModelReply(text)
 
     override fun onError(message: String) {
         isListening = false
@@ -443,7 +436,5 @@ class VoiceViewModel(private val app: Application) :
     companion object {
         const val MAX_HISTORY = 10
         const val CONFIRMATION_TIMEOUT_MS = 30_000L
-        const val MAX_SAFE_UTTERANCE_CHARS = 4_000
-        const val SENSITIVE_OMITTED = "[Sensitive information omitted]"
     }
 }

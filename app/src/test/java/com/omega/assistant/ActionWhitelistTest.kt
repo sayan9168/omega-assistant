@@ -29,6 +29,13 @@ class ActionWhitelistTest {
         assertFalse(ActionWhitelist.check(ActionType.LOCAL_TOOL, "flashlight", JsonObject(emptyMap())).allowed)
     }
 
+    @Test fun malformedFlashlightParameterIsRejectedWithoutThrowing() {
+        val malformed = kotlinx.serialization.json.buildJsonObject {
+            put("on", kotlinx.serialization.json.buildJsonObject { put("nested", true) })
+        }
+        assertFalse(ActionWhitelist.check(ActionType.LOCAL_TOOL, "flashlight", malformed).allowed)
+    }
+
     @Test fun acceptsSafeHttpsUrl() {
         assertTrue(ActionWhitelist.check(ActionType.LOCAL_TOOL, "launch_intent", obj("action" to "open_url", "url" to "https://example.com")).allowed)
     }

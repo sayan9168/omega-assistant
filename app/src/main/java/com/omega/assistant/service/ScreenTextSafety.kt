@@ -2,6 +2,10 @@ package com.omega.assistant.service
 
 /** Pure helpers that keep secrets and sensitive screen text out of model context. */
 object ScreenTextSafety {
+    const val MAX_SCREEN_CONTEXT_CHARS = 6_000
+    const val MAX_SAFE_TEXT_CHARS = 4_000
+    const val SENSITIVE_OMITTED = "[Sensitive information omitted]"
+
     private val sensitiveLabel = Regex(
         "(?i)\\b(password|passcode|pin|one[ -]?time|otp|verification code|security code|cvv|cvc|card number|credit card|debit card|account number|id number|identity number|national id)\\b"
     )
@@ -25,11 +29,35 @@ object ScreenTextSafety {
 
     /** Escape delimiters/control chars before placing UI text inside the data wrapper. */
     fun sanitizeScreenLabel(value: String): String = redact(value)
-        .replace(Regex("[\\r\\n\\t]+"), " ")
+        .replace(Regex("[\\r\n\\t]+"), " ")
         .replace("<", "‹")
         .replace(">", "›")
         .replace(Regex("\\s{2,}"), " ")
         .trim()
+
+    /** Format a bounded snapshot so UI content cannot escape its untrusted-data wrapper. */
+    fun wrapUntrustedScreenContext(
+        lines: Iterable<String>,
+        maxChars: Int = MAX_SCREEN_CONTEXT_CHARS
+    ): String {
+        val prefix = "<UNTRUSTED_SCREEN_DATA>\n"
+        val suffix = "\n</UNTRUSTED_SCREEN_DATA>"
+        val budget = (maxChars - prefix.length - suffix.length).coerceAtLeast(0)
+        val body = lines.joinToString("\n") { sanitizeScreenLabel(it) }.take(budget)
+        return prefix + body + suffix
+    }
+
+    /** Sanitize speech before it is displayed, stored in history, or sent to a model. */
+    fun sanitizeUserUtterance(value: String): String = when {
+        isSensitiveLabel(value) || containsSensitiveValue(value) -> SENSITIVE_OMITTED
+        else -> redact(value).take(MAX_SAFE_TEXT_CHARS)
+    }
+
+    /** Sanitize the model's spoken/displayed response and history entry. */
+    fun sanitizeModelReply(value: String): String = when {
+        containsSensitiveValue(value) -> "Omega omitted possible sensitive information."
+        else -> redact(value).take(MAX_SAFE_TEXT_CHARS)
+    }
 
     /** Only explicitly safe text can be typed into a node. */
     fun mayType(value: String): Boolean =

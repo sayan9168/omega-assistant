@@ -28,7 +28,7 @@ class OmegaForegroundService : Service() {
     private var wakeMode = false
     private var commandMode = false
     private var destroyed = false
-    private var wakeRetryDelayMs = 1_500L
+    private val wakeBackoff = RecognitionBackoff()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -144,7 +144,7 @@ class OmegaForegroundService : Service() {
     }
 
     private val wakeListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) { wakeRetryDelayMs = 1_500L }
+        override fun onReadyForSpeech(params: Bundle?) { wakeBackoff.reset() }
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -168,8 +168,7 @@ class OmegaForegroundService : Service() {
     }
 
     private fun containsWakePhrase(bundle: Bundle?): Boolean =
-        bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            ?.any { it.contains(Regex("\\bhey\\s+omega\\b", RegexOption.IGNORE_CASE)) } == true
+        WakeWordMatcher.matches(bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
 
     private fun activateWakeWord() {
         if (!wakeMode || commandMode) return
@@ -197,8 +196,7 @@ class OmegaForegroundService : Service() {
 
     private fun scheduleWakeRestart() {
         if (wakeMode && !commandMode && !destroyed) {
-            val delayMs = wakeRetryDelayMs
-            wakeRetryDelayMs = (wakeRetryDelayMs * 2).coerceAtMost(15_000L)
+            val delayMs = wakeBackoff.nextDelayMs()
             android.os.Handler(mainLooper).postDelayed({ startWakeWordRecognition() }, delayMs)
         }
     }

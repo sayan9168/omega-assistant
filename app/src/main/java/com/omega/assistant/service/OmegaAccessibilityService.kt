@@ -50,11 +50,10 @@ class OmegaAccessibilityService : AccessibilityService() {
             if (lines.isEmpty()) {
                 ScreenContextResult(false, "Omega cannot see this screen. It may be blank or protected by the app.")
             } else {
-                val prefix = "<UNTRUSTED_SCREEN_DATA>\n"
-                val suffix = "\n</UNTRUSTED_SCREEN_DATA>"
-                val body = lines.joinToString("\n")
-                    .take((MAX_CONTEXT_CHARS - prefix.length - suffix.length).coerceAtLeast(0))
-                ScreenContextResult(true, prefix + body + suffix)
+                ScreenContextResult(
+                    true,
+                    ScreenTextSafety.wrapUntrustedScreenContext(lines, MAX_CONTEXT_CHARS)
+                )
             }
         } catch (error: Exception) {
             ScreenContextResult(false, "Omega cannot read this screen safely. Please do that step yourself.")
@@ -213,7 +212,7 @@ class OmegaAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        const val MAX_CONTEXT_CHARS = 6_000
+        const val MAX_CONTEXT_CHARS = ScreenTextSafety.MAX_SCREEN_CONTEXT_CHARS
         const val MAX_NODES = 80
         const val MAX_DEPTH = 20
         const val MAX_LABEL_CHARS = 160

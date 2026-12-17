@@ -120,6 +120,8 @@ util/     Small shared helpers                   (Phase 0+)
   off in Settings or tap Stop at any time.
 - No boot auto-start or hidden listening. Wake-word listening starts only after
   the user opts in while the app is open.
+- JVM tests cover wake-phrase matching, restart backoff, screen-data size limits,
+  wrapper escaping, credential redaction and sensitive-text refusal.
 
 ### Phase 1 — Voice
 
