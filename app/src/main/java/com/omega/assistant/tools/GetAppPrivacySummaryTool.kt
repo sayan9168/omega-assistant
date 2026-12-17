@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Returns a bounded, local permission inventory only after the user confirms. */
 class GetAppPrivacySummaryTool(private val app: Context) : Tool {

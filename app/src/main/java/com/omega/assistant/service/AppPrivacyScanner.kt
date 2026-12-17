@@ -44,12 +44,8 @@ object AppPrivacyScanner {
                     }
                     val granted = packageInfo.requestedPermissions.orEmpty().filter { permission ->
                         val dangerous = runCatching {
-                            val info = if (Build.VERSION.SDK_INT >= 33) {
-                                packageManager.getPermissionInfo(permission, PackageManager.PermissionInfoFlags.of(0L))
-                            } else {
-                                @Suppress("DEPRECATION")
-                                packageManager.getPermissionInfo(permission, 0)
-                            }
+                        @Suppress("DEPRECATION")
+                        val info = packageManager.getPermissionInfo(permission, 0)
                             (info.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE) == PermissionInfo.PROTECTION_DANGEROUS
                         }.getOrDefault(false)
                         dangerous && packageManager.checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED
