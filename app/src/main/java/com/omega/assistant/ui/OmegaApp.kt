@@ -25,10 +25,12 @@ fun OmegaApp() {
             onLocalModelModeChanged = voiceViewModel::onLocalModelModeChanged
         )
         "accessibility" -> AccessibilitySetupScreen(onBack = { screen = "voice" })
+        "privacy" -> PrivacyCenterScreen(onBack = { screen = "voice" })
         else -> VoiceScreen(
             viewModel = voiceViewModel,
             onOpenSettings = { screen = "settings" },
-            onOpenAccessibilitySetup = { screen = "accessibility" }
+            onOpenAccessibilitySetup = { screen = "accessibility" },
+            onOpenPrivacyCenter = { screen = "privacy" }
         )
     }
 }

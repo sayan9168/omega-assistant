@@ -2,6 +2,7 @@ package com.omega.assistant.tools
 
 import android.content.Context
 import com.omega.assistant.brain.ActionType
+import com.omega.assistant.brain.LlmSettings
 import com.omega.assistant.safety.ActionWhitelist
 import kotlinx.serialization.json.JsonObject
 
@@ -47,7 +48,7 @@ class ToolRegistry(private val tools: List<Tool>) {
 
     companion object {
         /** Standard-intent and opt-in accessibility tools. */
-        fun default(context: Context): ToolRegistry {
+        fun default(context: Context, settings: LlmSettings): ToolRegistry {
             val app = context.applicationContext
             return ToolRegistry(
                 listOf(
@@ -59,7 +60,10 @@ class ToolRegistry(private val tools: List<Tool>) {
                     AccessibilityScrollTool(),
                     AccessibilitySwipeTool(),
                     AccessibilityBackTool(),
-                    AccessibilityHomeTool()
+                    AccessibilityHomeTool(),
+                    ShareTextTool(app, settings),
+                    ScheduleShareTool(app, settings),
+                    GetAppPrivacySummaryTool(app)
                 )
             )
         }

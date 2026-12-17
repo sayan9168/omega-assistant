@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.omega.assistant.R
 import com.omega.assistant.brain.ActionType
+import com.omega.assistant.brain.AgentDirectory
 import com.omega.assistant.brain.ChatTurn
 import com.omega.assistant.brain.CloudLlm
 import com.omega.assistant.brain.LlmClient
@@ -33,7 +34,10 @@ import com.omega.assistant.tools.ToolRegistry
 import com.omega.assistant.util.echoReply
 import com.omega.assistant.util.readableError
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import androidx.core.content.ContextCompat
 
 /** One line in the conversation log. [debugLine] is the small Phase 2 debug row. */
@@ -57,7 +61,7 @@ class VoiceViewModel(private val app: Application) :
     val settings = LlmSettings(app)
 
     private val engine = VoiceEngine(app.applicationContext)
-    private val toolRegistry = ToolRegistry.default(app.applicationContext)
+    private val toolRegistry = ToolRegistry.default(app.applicationContext, settings)
     private val systemPrompt = SystemPrompt.load(app, toolRegistry.toolDescriptions())
     private val confirmationManager = ConfirmationManager()
     private val confirmationHandler = Handler(Looper.getMainLooper())
@@ -302,7 +306,14 @@ class VoiceViewModel(private val app: Application) :
                 } else {
                     CloudLlm(settings.baseUrl, settings.model, settings.apiKey)
                 }
-                val response = client.complete(systemPrompt, history.toList(), text)
+                val attachedMedia = if (settings.agentMode == AgentDirectory.CREATOR && settings.creatorMediaUri.isNotBlank()) {
+                    " A user-selected video attachment is available for creator share actions."
+                } else ""
+                val activePrompt = systemPrompt + AgentDirectory.promptFor(settings.agentMode) +
+                    "\n\nCurrent device local date/time: ${LocalDateTime.now()}. " +
+                    "For scheduled-share reminders, use this local time and ISO-8601 local date/time. Ask if the requested time is ambiguous." +
+                    attachedMedia
+                val response = client.complete(activePrompt, history.toList(), text)
 
                 val spoken = response.say?.takeIf { it.isNotBlank() }?.let(::sanitizeModelSay)
                 rememberHistory("assistant", spoken.orEmpty())
@@ -344,7 +355,13 @@ class VoiceViewModel(private val app: Application) :
 
         // Sensitive tool names are confirmed in code, even if the model labels
         // the response local_tool instead of confirm_user.
-        if (forceConfirmation || ActionWhitelist.requiresConfirmation(toolName, parameters)) {
+        if (ActionWhitelist.requiresHumanApproval(
+                forceConfirmation,
+                settings.autoSafeActions,
+                toolName,
+                parameters
+            )
+        ) {
             requestConfirmation(toolName!!, parameters)
         } else {
             runToolAfterSafetyCheck(toolName!!, parameters)
@@ -366,6 +383,28 @@ class VoiceViewModel(private val app: Application) :
                 "Tap '${target ?: "screen item"}'? Please confirm this screen action."
             toolName == "accessibility_input" ->
                 "Type the requested non-sensitive text into '${target ?: "screen field"}'? Please confirm."
+            toolName == "share_text" -> {
+                val preview = parameters["text"]?.jsonPrimitive?.contentOrNull
+                    ?.let(ScreenTextSafety::sanitizeModelReply)?.take(120).orEmpty()
+                val video = settings.creatorMediaName.takeIf {
+                    settings.agentMode == AgentDirectory.CREATOR && it.isNotBlank()
+                }?.let { " and the selected video '${ScreenTextSafety.sanitizeScreenLabel(it).take(80)}'" }.orEmpty()
+                "Open the share chooser with this draft: '$preview'$video. You choose the app and finish the post. Continue?"
+            }
+            toolName == "get_app_privacy_summary" -> if (settings.useLocalModel) {
+                "Read the granted dangerous-permission summary for launcher-visible apps and send it to the on-device model for review? This does not prove data theft. Continue?"
+            } else {
+                "Read app names and granted permissions and send that summary to the cloud model at your configured Base URL? This does not prove data theft. Continue?"
+            }
+            toolName == "schedule_share" -> {
+                val at = parameters["scheduled_at"]?.toString()?.trim('"').orEmpty()
+                val preview = parameters["text"]?.jsonPrimitive?.contentOrNull
+                    ?.let(ScreenTextSafety::sanitizeModelReply)?.take(100).orEmpty()
+                val video = settings.creatorMediaName.takeIf {
+                    settings.agentMode == AgentDirectory.CREATOR && it.isNotBlank()
+                }?.let { " with video '${ScreenTextSafety.sanitizeScreenLabel(it).take(80)}'" }.orEmpty()
+                "Schedule this share draft '$preview'$video for $at local time? Tap its later reminder and choose an app; Omega won't auto-publish. Continue?"
+            }
             else -> "Allow Omega to run the $toolName action? Continue?"
         }
         confirmationManager.request(toolName, parameters, question)
@@ -414,6 +453,10 @@ class VoiceViewModel(private val app: Application) :
                     // Keep potentially private screen details visible only in
                     // the chat bubble; never read the whole screen aloud.
                     engine.speak("Screen context is ready. Sensitive values were hidden.")
+                } else if (result.success && toolName == "get_app_privacy_summary") {
+                    // Permission inventories can expose private app usage choices.
+                    // Show them on screen, but never speak or add them to history.
+                    engine.speak("Permission summary is shown on screen. It cannot prove data theft.")
                 } else {
                     engine.speak(result.message)
                 }

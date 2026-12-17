@@ -50,10 +50,33 @@ class LlmSettings(context: Context) {
         get() = read(KEY_LOCAL_MODEL_PATH, "")
         set(value) = write(KEY_LOCAL_MODEL_PATH, value)
 
+    /** Optional video selected by the user for creator share workflows. */
+    var creatorMediaUri: String
+        get() = read(KEY_CREATOR_MEDIA_URI, "")
+        set(value) = write(KEY_CREATOR_MEDIA_URI, value)
+
+    var creatorMediaMime: String
+        get() = read(KEY_CREATOR_MEDIA_MIME, "")
+        set(value) = write(KEY_CREATOR_MEDIA_MIME, value)
+
+    var creatorMediaName: String
+        get() = read(KEY_CREATOR_MEDIA_NAME, "")
+        set(value) = write(KEY_CREATOR_MEDIA_NAME, value)
+
     /** Choose on-device inference instead of the OpenAI-compatible cloud client. */
     var useLocalModel: Boolean
-        get() = read(KEY_USE_LOCAL_MODEL, "false").toBooleanStrictOrNull() ?: false
+        get() = read(KEY_USE_LOCAL_MODEL, "true").toBooleanStrictOrNull() ?: true
         set(value) = write(KEY_USE_LOCAL_MODEL, value.toString())
+
+    /** Specialist prompt profile; unknown values safely fall back to general. */
+    var agentMode: String
+        get() = read(KEY_AGENT_MODE, "general")
+        set(value) = write(KEY_AGENT_MODE, value)
+
+    /** Auto-run only reversible, allowlisted actions; high-impact actions still confirm. */
+    var autoSafeActions: Boolean
+        get() = read(KEY_AUTO_SAFE_ACTIONS, "false").toBooleanStrictOrNull() ?: false
+        set(value) = write(KEY_AUTO_SAFE_ACTIONS, value.toString())
 
     /** Optional continuous wake-word recognition; off by default. */
     var wakeWordEnabled: Boolean
@@ -88,6 +111,11 @@ class LlmSettings(context: Context) {
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_LOCAL_MODEL_PATH = "local_model_path"
         private const val KEY_USE_LOCAL_MODEL = "use_local_model"
+        private const val KEY_AGENT_MODE = "agent_mode"
+        private const val KEY_AUTO_SAFE_ACTIONS = "auto_safe_actions"
+        private const val KEY_CREATOR_MEDIA_URI = "creator_media_uri"
+        private const val KEY_CREATOR_MEDIA_MIME = "creator_media_mime"
+        private const val KEY_CREATOR_MEDIA_NAME = "creator_media_name"
 
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"
