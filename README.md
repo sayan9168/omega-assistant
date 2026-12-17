@@ -120,7 +120,13 @@ util/     Small shared helpers                   (Phase 0+)
   Stop notification. Speech recognition may use network and battery; turn it
   off in Settings or tap Stop at any time.
 - No boot auto-start or hidden listening. Wake-word listening starts only after
-  the user opts in while the app is open.
+  the user opts in while the app is open. Android and OEM battery managers can
+  still stop background work; uninterrupted uptime is not guaranteed. On OPPO,
+  if wake-word mode stops after screen-off, check Omega's App management >
+  Battery usage > Allow background activity when that option is available.
+- If Android 13+ shows “Restricted setting” for Accessibility on a sideloaded
+  APK, the user must allow that setting manually from Omega App info. The app
+  cannot bypass the platform security gate.
 - JVM tests cover wake-phrase matching, restart backoff, screen-data size limits,
   wrapper escaping, credential redaction and sensitive-text refusal.
 

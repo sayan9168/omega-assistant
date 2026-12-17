@@ -2,6 +2,7 @@ package com.omega.assistant.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -328,6 +329,13 @@ fun SettingsScreen(
                 )
             }
             wakeWordError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (wakeWordEnabled && Build.MANUFACTURER.equals("OPPO", ignoreCase = true)) {
+                Text(
+                    "OPPO/ColorOS tip: if Hey Omega stops after the screen is off, check Settings > Apps > App management > Omega > Battery usage and allow background activity if that option is available. Keep Omega's ongoing microphone notification visible. ColorOS may still stop background work; uninterrupted operation cannot be guaranteed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
