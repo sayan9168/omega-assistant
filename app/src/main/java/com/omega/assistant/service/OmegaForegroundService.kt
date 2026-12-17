@@ -18,6 +18,13 @@ import com.omega.assistant.MainActivity
 import com.omega.assistant.R
 import java.util.Locale
 
+internal fun foregroundServiceFailureMessage(error: Exception): String = when (error) {
+    is SecurityException ->
+        "Android denied Omega's microphone foreground service. Check microphone and notification permissions, then start it again from the open Omega app."
+    else ->
+        "Android could not start Omega's microphone foreground service. Keep Omega open, check its microphone/notification permissions, and try again."
+}
+
 /**
  * Foreground-service indicator for an active user-started mic session.
  * Notification always includes a Stop action. Optional wake-word mode is
@@ -47,26 +54,35 @@ class OmegaForegroundService : Service() {
             ACTION_WAKE_WORD -> {
                 wakeMode = true
                 commandMode = false
-                enterForeground(getString(R.string.voice_notification_title), "Wake word is on. Say Hey Omega or tap Stop.")
+                if (!enterForeground(getString(R.string.voice_notification_title), "Wake word is on. Say Hey Omega or tap Stop.")) {
+                    wakeMode = false
+                    return START_NOT_STICKY
+                }
                 startWakeWordRecognition()
             }
             ACTION_START -> {
                 commandMode = true
-                enterForeground(getString(R.string.voice_notification_title), getString(R.string.voice_notification_text))
+                if (!enterForeground(getString(R.string.voice_notification_title), getString(R.string.voice_notification_text))) {
+                    commandMode = false
+                    return START_NOT_STICKY
+                }
                 stopWakeRecognizer()
             }
             ACTION_WAKE_DETECTED -> {
                 commandMode = true
-                enterForeground("Omega heard Hey Omega", "Speak your command, or tap Stop.")
+                if (!enterForeground("Omega heard Hey Omega", "Speak your command, or tap Stop.")) {
+                    commandMode = false
+                    return START_NOT_STICKY
+                }
                 stopWakeRecognizer()
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun enterForeground(title: String, text: String) {
+    private fun enterForeground(title: String, text: String): Boolean {
         val notification = buildNotification(title, text)
-        try {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -76,9 +92,12 @@ class OmegaForegroundService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            true
         } catch (error: Exception) {
-            // A permission/restriction failure must stop the service, not crash.
+            // Do not leave the microphone running without its required visible service.
+            VoiceSessionController.notifyServiceError(foregroundServiceFailureMessage(error))
             stopSelf()
+            false
         }
     }
 
@@ -121,7 +140,10 @@ class OmegaForegroundService : Service() {
     private fun startWakeWordRecognition() {
         if (destroyed || !wakeMode || commandMode) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            updateNotification("Wake word unavailable", "Speech recognition isn't available on this device.")
+            val message = "Speech recognition isn't available on this device, so Hey Omega was turned off."
+            wakeMode = false
+            updateNotification("Wake word unavailable", message)
+            VoiceSessionController.notifyServiceError(message)
             return
         }
         try {
@@ -138,8 +160,9 @@ class OmegaForegroundService : Service() {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             wakeRecognizer?.startListening(intent)
-        } catch (error: Exception) {
-            updateNotification("Wake word paused", "Tap Omega and restart wake-word mode.")
+        } catch (_: Exception) {
+            updateNotification("Wake word restarting", "Speech recognition paused; Omega will retry.")
+            scheduleWakeRestart()
         }
     }
 
@@ -151,9 +174,14 @@ class OmegaForegroundService : Service() {
         override fun onEndOfSpeech() = Unit
         override fun onError(error: Int) {
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                val message = "Microphone permission was removed, so Hey Omega was turned off. Re-enable it in Android App info."
                 wakeMode = false
-                updateNotification("Wake word stopped", "Microphone permission is no longer available.")
-            } else scheduleWakeRestart()
+                updateNotification("Wake word stopped", message)
+                VoiceSessionController.notifyServiceError(message)
+            } else {
+                updateNotification("Wake word restarting", "Speech recognition paused; Omega will retry.")
+                scheduleWakeRestart()
+            }
         }
 
         override fun onPartialResults(partialResults: Bundle?) {

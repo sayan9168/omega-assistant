@@ -9,18 +9,26 @@ import androidx.core.content.ContextCompat
 object VoiceSessionController {
     @Volatile private var stopCallback: (() -> Unit)? = null
     @Volatile private var wakeCallback: (() -> Unit)? = null
+    @Volatile private var serviceErrorCallback: ((String) -> Unit)? = null
 
-    fun register(onStop: () -> Unit, onWakeWord: () -> Unit) {
+    fun register(
+        onStop: () -> Unit,
+        onWakeWord: () -> Unit,
+        onServiceError: (String) -> Unit = {}
+    ) {
         stopCallback = onStop
         wakeCallback = onWakeWord
+        serviceErrorCallback = onServiceError
     }
 
     fun unregister() {
         stopCallback = null
         wakeCallback = null
+        serviceErrorCallback = null
     }
 
     internal fun notifyStop() { stopCallback?.invoke() }
+    internal fun notifyServiceError(message: String) { serviceErrorCallback?.invoke(message) }
     internal fun hasWakeListener(): Boolean = wakeCallback != null
     internal fun notifyWakeWord() { wakeCallback?.invoke() }
 

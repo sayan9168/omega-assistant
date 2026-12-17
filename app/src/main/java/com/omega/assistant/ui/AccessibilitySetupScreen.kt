@@ -4,8 +4,9 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -103,16 +104,28 @@ fun AccessibilitySetupScreen(onBack: () -> Unit) {
                 Text("Check status")
             }
             if (!enabled) {
-                Text(
-                    "Seeing “Restricted setting” when you switch Omega on? This is an Android security block, often shown for apps installed from outside an app store. Android does not let Omega dismiss or bypass it.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-                Text(
-                    "To continue: open Omega's App info, tap the ⋮ menu, choose “Allow restricted settings” and confirm your screen lock if asked. Then return here, open Accessibility settings, find Omega under Installed/Downloaded apps, and enable its service. Menu names vary by phone. Only allow this if you trust where this app came from.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Text(
+                        "Android 13+ may block Accessibility for an app installed from an APK. After you see this warning, dismiss it first. Omega cannot dismiss or bypass this system security check.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        if (Build.MANUFACTURER.equals("OPPO", ignoreCase = true)) {
+                            "OPPO / ColorOS: tap Open Omega App info below. Find “Allow restricted settings” in ⋮ / More options; if it is not there, open Settings > Apps > App management > Omega and look farther down the App info page. Confirm your screen lock, then return to Accessibility > Downloaded/Installed apps > Omega and switch it on. Only approve this if you trust this APK."
+                        } else {
+                            "Open Omega App info, choose “Allow restricted settings” from ⋮ / More options (it may be farther down the page), then confirm your screen lock. Return to Accessibility > Downloaded/Installed apps > Omega and switch it on. Only approve this if you trust this APK."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "Omega is currently off. Open Android Accessibility settings, find Omega under Installed/Downloaded apps, switch it on and accept Android's confirmation.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedButton(
                     onClick = {
                         settingsError = try {

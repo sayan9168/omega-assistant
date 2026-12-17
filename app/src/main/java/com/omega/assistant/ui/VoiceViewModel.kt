@@ -106,7 +106,15 @@ class VoiceViewModel(private val app: Application) :
                 engine.stopListening()
                 isListening = false
             },
-            onWakeWord = { startListeningFromWakeWord() }
+            onWakeWord = { startListeningFromWakeWord() },
+            onServiceError = { message ->
+                settings.wakeWordEnabled = false
+                engine.stopListening()
+                VoiceSessionController.stop(app)
+                isListening = false
+                partialTranscript = null
+                errorMessage = message
+            }
         )
         addMessage(app.getString(R.string.omega_online), fromOmega = true)
     }
