@@ -45,7 +45,7 @@ class LlmSettings(context: Context) {
         get() = read(KEY_API_KEY, "")
         set(value) = write(KEY_API_KEY, value.trim())
 
-    /** App-private path to a user-selected MediaPipe `.task` model, if installed. */
+    /** App-private path to a user-selected MediaPipe `.task` or llama.cpp `.gguf` model. */
     var localModelPath: String
         get() = read(KEY_LOCAL_MODEL_PATH, "")
         set(value) = write(KEY_LOCAL_MODEL_PATH, value)
