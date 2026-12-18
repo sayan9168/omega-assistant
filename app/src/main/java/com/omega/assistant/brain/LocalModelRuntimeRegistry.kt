@@ -4,11 +4,11 @@ import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import dev.ffmpegkit.llama.Llama
 import dev.ffmpegkit.llama.LlamaModel
 import java.io.File
-import java.util.concurrent.locks.ReentrantLock
+import kotlinx.coroutines.sync.Mutex
 
 /** Process-wide native model cache so the foreground UI and opted-in voice service do not load duplicate weights. */
 internal class SharedLocalModelRuntime(val key: String) {
-    val lock = ReentrantLock()
+    val mutex = Mutex()
     var references: Int = 0
     var releasePending: Boolean = false
 
@@ -58,7 +58,7 @@ internal object LocalModelRuntimeRegistry {
 
     private fun cleanupIfUnusedLocked(runtime: SharedLocalModelRuntime) {
         if (runtime.references != 0 || !runtime.releasePending) return
-        if (!runtime.lock.tryLock()) return
+        if (!runtime.mutex.tryLock()) return
         try {
             if (runtime.references == 0 && runtime.releasePending) {
                 runtime.releaseNativeModels()
@@ -66,7 +66,7 @@ internal object LocalModelRuntimeRegistry {
                 runtime.releasePending = false
             }
         } finally {
-            runtime.lock.unlock()
+            runtime.mutex.unlock()
         }
     }
 }

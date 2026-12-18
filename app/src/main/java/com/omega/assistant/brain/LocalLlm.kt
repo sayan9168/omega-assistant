@@ -11,8 +11,7 @@ import dev.ffmpegkit.llama.LlamaModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import kotlinx.coroutines.sync.withLock
 
 /** On-device inference for MediaPipe `.task` and llama.cpp `.gguf` models. */
 class LocalLlm(
@@ -31,7 +30,7 @@ class LocalLlm(
         userText: String
     ): OmegaResponse = withContext(Dispatchers.IO) {
         try {
-            runtime.lock.withLock {
+            runtime.mutex.withLock {
                 if (closed) throw LlmException("This local model session has been closed. Reopen Omega and try again.")
                 if (!modelFile.isFile || !modelFile.canRead()) {
                     throw LlmException("Choose a supported .task or .gguf model in Settings first.")
@@ -141,13 +140,13 @@ class LocalLlm(
     @Synchronized
     private fun getOrCreateTaskInference(): LlmInference {
         val modified = modelFile.lastModified()
-        runtime.loadedTaskInference?.let { current ->
-            if (modified == runtime.loadedTaskModified) {
+        runtime.taskInference?.let { current ->
+            if (modified == runtime.taskModified) {
                 Log.d(TAG, "Reusing loaded MediaPipe model; no file copy or reload")
                 return current
             }
             runCatching { current.close() }
-            runtime.loadedTaskInference = null
+            runtime.taskInference = null
         }
         val options = LlmInference.LlmInferenceOptions.builder()
             .setModelPath(modelFile.absolutePath)
@@ -158,8 +157,8 @@ class LocalLlm(
         Log.i(TAG, "Loading MediaPipe model (${modelFile.length() / MEBIBYTE} MiB) from app-private storage")
         return try {
             LlmInference.createFromOptions(appContext, options).also {
-                runtime.loadedTaskInference = it
-                runtime.loadedTaskModified = modified
+                runtime.taskInference = it
+                runtime.taskModified = modified
                 Log.i(TAG, "MediaPipe model ready in ${SystemClock.elapsedRealtime() - startedAt} ms")
                 onModelLoadStatus(null)
             }
