@@ -268,6 +268,11 @@ fun SettingsScreen(
                     enabled = !importingModel,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (importingModel) "Importing model…" else "Choose .task / .gguf model") }
+                Text(
+                    "GGUF runs CPU/NEON-only in this build. Vulkan, OpenCL and NPU offload are not included in the selected llama.cpp runtime.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 localModelMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             } else {
                 OutlinedTextField(
