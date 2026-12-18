@@ -5,7 +5,7 @@ internal object BackgroundGreeting {
     private val bengaliScript = Regex("[\\u0980-\\u09FF]")
     fun replyTo(text: String): String? {
         val normalized = text.lowercase()
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
             .trim()
         val first = normalized.split(Regex("\\s+")).firstOrNull() ?: return null
         return when {
