@@ -117,8 +117,12 @@ util/     Small shared helpers                   (Phase 0+)
   notification permission before starting the mic so Stop stays visible.
 - Optional **Hey Omega** wake word is **off by default**. Enabling it keeps the
   microphone active through Android's speech recognizer and a Stop notification.
-  Speech recognition may use network and battery; turn it off in Settings or tap
-  Stop at any time. There is no boot auto-start or hidden listening; the user
+  If the app process is unavailable after the wake phrase, Omega can speak a
+  deterministic reply to simple greetings such as “hello” or “hi” without
+  opening the Activity; other requests are not sent to a model and need the app
+  open for full assistant replies. Speech recognition may use network and
+  battery; turn it off in Settings or tap Stop at any time. There is no boot
+  auto-start or hidden listening; the user
   must opt in while Omega is open and opt in again after an app-process restart.
   Android/OEM battery management may still stop background work, so uptime is
   not guaranteed. On OPPO, if wake-word mode stops after screen-off, check

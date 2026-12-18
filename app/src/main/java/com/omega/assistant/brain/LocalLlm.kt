@@ -177,7 +177,8 @@ class LocalLlm(
     companion object {
         const val MAX_MODEL_TOKENS = 4096
         const val MAX_GGUF_CONTEXT_TOKENS = 4096
-        const val MAX_GGUF_OUTPUT_TOKENS = 384
+        // Keep on-device latency and memory use bounded on mid-range phones.
+        const val MAX_GGUF_OUTPUT_TOKENS = 192
         const val MAX_GGUF_THREADS = 4
     }
 }

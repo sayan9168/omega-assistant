@@ -27,6 +27,7 @@ import com.omega.assistant.safety.ActionWhitelist
 import com.omega.assistant.safety.ConfirmationManager
 import com.omega.assistant.safety.ConfirmationResult
 import com.omega.assistant.safety.PendingConfirmation
+import com.omega.assistant.service.BackgroundGreeting
 import com.omega.assistant.service.ScreenTextSafety
 import com.omega.assistant.service.VoiceEngine
 import com.omega.assistant.service.VoiceSessionController
@@ -288,6 +289,12 @@ class VoiceViewModel(private val app: Application) :
         }
 
         rememberHistory("user", safeText)
+        BackgroundGreeting.replyTo(safeText)?.let { reply ->
+            rememberHistory("assistant", reply)
+            addMessage(reply, fromOmega = true, debugLine = "instant greeting")
+            engine.speak(reply)
+            return
+        }
         generateReply(safeText)
     }
 
