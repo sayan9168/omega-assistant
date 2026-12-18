@@ -171,9 +171,11 @@ util/     Small shared helpers                   (Phase 0+)
   this app build, and no device-specific speedup is claimed. GGUF runtime
   license notices are bundled at
   `app/src/main/assets/third_party_licenses/`; user-selected model files
-  remain subject to their publisher's license. CI runs JVM unit tests and
-  assembles both debug and release APKs; release signing is not configured, so
-  the release artifact is unsigned and is for build validation/manual signing.
+  remain subject to their publisher's license. CI runs JVM unit tests, builds
+  both APK variants and verifies the release APK signature. For personal-use
+  installation, the release variant uses the CI debug keystore—not a distribution
+  signing key. Separate CI runs may have different debug keys, so an in-place
+  update might require uninstalling the previous build first.
 - The selected model, conversation prompts and model replies stay on-device
   during inference. Android `SpeechRecognizer` is a separate system service
   and may use network access to transcribe speech.

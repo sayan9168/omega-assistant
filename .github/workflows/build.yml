@@ -55,6 +55,13 @@ jobs:
           fi
           exit "$status"
 
+      - name: Verify release APK signature
+        shell: bash
+        run: |
+          apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v6
         with:
@@ -62,11 +69,11 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      # No release signing config/secrets are present, so this is an unsigned
-      # release build for validation and manual signing, not a signed install package.
-      - name: Upload unsigned release APK
+      # Signed with the CI debug keystore for personal-use installation/testing.
+      # Each fresh GitHub runner may have a different key; this is not a release key.
+      - name: Upload installable release APK (debug-signed)
         uses: actions/upload-artifact@v6
         with:
-          name: omega-release-apk-unsigned
+          name: omega-release-apk-debug-signed
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
