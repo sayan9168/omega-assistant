@@ -318,7 +318,7 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Hey Omega wake word")
                     Text(
-                        "Off by default. While active, the microphone stays in use and speech recognition may use network and battery. Omega shows a Stop notification; Android or ColorOS may still stop background work, and wake word must be enabled again after an app-process restart.",
+                        "Off by default. While active, the microphone stays in use and speech recognition may use network and battery. If Omega's app process is not available, Hey Omega can answer basic greetings like hello/hi without opening the app; open Omega for model-powered replies. Omega shows a Stop notification; Android or ColorOS may still stop background work, and wake word must be enabled again after an app-process restart.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

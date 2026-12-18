@@ -13,6 +13,8 @@ import android.os.IBinder
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import com.omega.assistant.MainActivity
 import com.omega.assistant.R
@@ -32,16 +34,35 @@ internal fun foregroundServiceFailureMessage(error: Exception): String = when (e
  */
 class OmegaForegroundService : Service() {
     private var wakeRecognizer: SpeechRecognizer? = null
+    private var replySpeaker: TextToSpeech? = null
+    private var speakerReady = false
     private var wakeMode = false
     private var commandMode = false
     private var destroyed = false
     private val wakeBackoff = RecognitionBackoff()
+    private val mainHandler by lazy { android.os.Handler(mainLooper) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        replySpeaker = TextToSpeech(applicationContext) { status ->
+            speakerReady = status == TextToSpeech.SUCCESS
+            if (speakerReady) {
+                runCatching { replySpeaker?.setLanguage(Locale.getDefault()) }
+                replySpeaker?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) {
+                        mainHandler.post { resumeWakeAfterReply() }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        mainHandler.post { resumeWakeAfterReply() }
+                    }
+                })
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,10 +169,9 @@ class OmegaForegroundService : Service() {
         }
         try {
             if (wakeRecognizer == null) {
-                wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(applicationContext).also {
-                    it.setRecognitionListener(wakeListener)
-                }
+                wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(applicationContext)
             }
+            wakeRecognizer?.setRecognitionListener(wakeListener)
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
@@ -195,6 +215,36 @@ class OmegaForegroundService : Service() {
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
 
+    private val commandListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onBeginningOfSpeech() = Unit
+        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEndOfSpeech() = Unit
+        override fun onError(error: Int) {
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                val message = "Microphone permission was removed, so Hey Omega was turned off. Re-enable it in Android App info."
+                wakeMode = false
+                commandMode = false
+                updateNotification("Wake word stopped", message)
+                VoiceSessionController.notifyServiceError(message)
+            } else {
+                updateNotification("Didn't catch that", "Say Hey Omega again when you're ready.")
+                commandMode = false
+                scheduleWakeRestart()
+            }
+        }
+
+        override fun onResults(results: Bundle?) {
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull().orEmpty()
+            handleBackgroundCommand(text)
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) = Unit
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+
     private fun containsWakePhrase(bundle: Bundle?): Boolean =
         WakeWordMatcher.matches(bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
 
@@ -208,28 +258,72 @@ class OmegaForegroundService : Service() {
             return
         }
         if (VoiceSessionController.hasWakeListener()) {
+            // With the app process alive, hand off to its full voice/model flow.
             VoiceSessionController.notifyWakeWord()
         } else {
-            // The Activity may have been recreated while wake mode stayed on.
-            try {
-                startActivity(
-                    Intent(this, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra(EXTRA_WAKE_WORD, true)
-                )
-                android.os.Handler(mainLooper).postDelayed({
-                    VoiceSessionController.notifyWakeWord()
-                }, 900)
-            } catch (_: Exception) {
-                updateNotification("Hey Omega heard", "Tap this notification to continue.")
-            }
+            // Do not force-open the Activity from the background. Handle a greeting
+            // directly in this opted-in foreground service; other requests stay private.
+            updateNotification("Omega heard Hey Omega", "Say hello or hi. Tap to open Omega for full replies.")
+            mainHandler.postDelayed({ startBackgroundCommandCapture() }, COMMAND_CAPTURE_DELAY_MS)
         }
+    }
+
+    private fun startBackgroundCommandCapture() {
+        if (destroyed || !wakeMode || !commandMode) return
+        try {
+            if (wakeRecognizer == null) {
+                wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(applicationContext)
+            }
+            wakeRecognizer?.setRecognitionListener(commandListener)
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            wakeRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            commandMode = false
+            updateNotification("Didn't catch that", "Say Hey Omega again when you're ready.")
+            scheduleWakeRestart()
+        }
+    }
+
+    private fun handleBackgroundCommand(text: String) {
+        if (destroyed || !wakeMode || !commandMode) return
+        val reply = BackgroundGreeting.replyTo(text)
+        if (reply == null) {
+            commandMode = false
+            updateNotification("Open Omega for a full reply", "Your request was not sent to a model.")
+            scheduleWakeRestart()
+            return
+        }
+        updateNotification("Omega", reply)
+        if (!speakerReady || replySpeaker == null) {
+            commandMode = false
+            updateNotification("Omega", reply + " (speech unavailable; see notification)")
+            scheduleWakeRestart()
+            return
+        }
+        try {
+            replySpeaker?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, BACKGROUND_REPLY_ID)
+        } catch (_: Exception) {
+            commandMode = false
+            scheduleWakeRestart()
+        }
+    }
+
+    private fun resumeWakeAfterReply() {
+        if (destroyed || !wakeMode) return
+        commandMode = false
+        startWakeWordRecognition()
     }
 
     private fun scheduleWakeRestart() {
         if (wakeMode && !commandMode && !destroyed) {
             val delayMs = wakeBackoff.nextDelayMs()
-            android.os.Handler(mainLooper).postDelayed({ startWakeWordRecognition() }, delayMs)
+            mainHandler.postDelayed({ startWakeWordRecognition() }, delayMs)
         }
     }
 
@@ -248,6 +342,12 @@ class OmegaForegroundService : Service() {
         stopWakeRecognizer()
         try { wakeRecognizer?.destroy() } catch (_: Exception) { }
         wakeRecognizer = null
+        try {
+            replySpeaker?.stop()
+            replySpeaker?.shutdown()
+        } catch (_: Exception) { }
+        replySpeaker = null
+        speakerReady = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         else stopForeground(true)
         super.onDestroy()
@@ -260,6 +360,8 @@ class OmegaForegroundService : Service() {
         const val ACTION_STOP = "com.omega.assistant.action.STOP_MIC"
         const val EXTRA_WAKE_WORD = "com.omega.assistant.extra.WAKE_WORD"
         private const val CHANNEL_ID = "omega_voice"
+        private const val COMMAND_CAPTURE_DELAY_MS = 450L
+        private const val BACKGROUND_REPLY_ID = "omega-background-greeting"
         private const val NOTIFICATION_ID = 4107
     }
 }
