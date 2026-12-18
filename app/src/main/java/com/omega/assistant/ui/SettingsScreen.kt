@@ -85,12 +85,13 @@ fun SettingsScreen(
                         )?.use { cursor ->
                             if (cursor.moveToFirst()) cursor.getString(0) else null
                         }.orEmpty()
-                        if (!displayName.endsWith(".task", ignoreCase = true)) {
-                            error("Choose a MediaPipe .task model file.")
+                        val extension = displayName.substringAfterLast('.', "").lowercase()
+                        if (extension !in setOf("task", "gguf")) {
+                            error("Choose a MediaPipe .task or llama.cpp .gguf model file.")
                         }
                         val modelDir = File(context.filesDir, "models").apply { mkdirs() }
-                        val temp = File(modelDir, "omega-model.task.tmp")
-                        val destination = File(modelDir, "omega-model.task")
+                        val temp = File(modelDir, "omega-model.$extension.tmp")
+                        val destination = File(modelDir, "omega-model.$extension")
                         try {
                             val input = context.contentResolver.openInputStream(uri)
                                 ?: error("Omega could not open that model file.")
@@ -253,7 +254,7 @@ fun SettingsScreen(
             if (useLocalModel) {
                 Text("On-device model", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (localModelName.isBlank()) "No model imported yet. Choose a MediaPipe LLM Inference .task model, such as a supported Gemma instruction model."
+                    if (localModelName.isBlank()) "No model imported. Choose a supported MediaPipe .task model or an arm64 GGUF chat/instruct model. For this phone, use a small Q4-quantized model and keep enough free memory."
                     else "Imported model: $localModelName",
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -261,7 +262,7 @@ fun SettingsScreen(
                     onClick = { modelPicker.launch(arrayOf("*/*")) },
                     enabled = !importingModel,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (importingModel) "Importing model…" else "Choose .task model") }
+                ) { Text(if (importingModel) "Importing model…" else "Choose .task / .gguf model") }
                 localModelMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             } else {
                 OutlinedTextField(

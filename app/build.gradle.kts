@@ -62,8 +62,10 @@ dependencies {
     // Phase 2: encrypted settings, HTTP and strict JSON parsing.
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // On-device inference for user-imported MediaPipe LLM `.task` models.
+    // On-device inference for user-imported MediaPipe `.task` models.
     implementation("com.google.mediapipe:tasks-genai:0.10.27")
+    // llama.cpp GGUF runtime for user-selected Qwen/Llama GGUF models (arm64-v8a).
+    implementation("dev.ffmpegkit-maintained:llama-android:0.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1")
 
     implementation("androidx.compose.ui:ui")

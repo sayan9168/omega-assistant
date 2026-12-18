@@ -327,7 +327,7 @@ class VoiceViewModel(private val app: Application) :
 
     private fun generateReply(text: String) {
         if (settings.useLocalModel && settings.localModelPath.isBlank()) {
-            errorMessage = "Import a supported on-device .task model in Settings first."
+            errorMessage = "Import a supported on-device .task or .gguf model in Settings first."
             return
         }
         if (!settings.useLocalModel && !settings.isConfigured()) {

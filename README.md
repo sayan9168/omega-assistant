@@ -41,7 +41,7 @@ util/     Small shared helpers                   (Phase 0+)
 | 3 — Tools & safety | ✅ done | Tool registry, standard-intent tools, code-enforced whitelist, explicit confirmation |
 | 4 — Accessibility | ✅ done | Screen context, redaction, clicks/input/scroll/swipe, Back/Home, onboarding |
 | 5 — Background | ✅ done | Microphone foreground service with Stop notification; optional Hey Omega wake word (off by default) |
-| 6 — Local model | ✅ done | Import a compatible MediaPipe `.task` model, run inference on-device, and switch between local and cloud providers |
+| 6 — Local model | ✅ done | Import compatible MediaPipe `.task` or llama.cpp `.gguf` models and run inference on-device |
 | 7 — Agents & share workflows | 🟡 first slice | Specialist profiles, local permission review, safe auto/confirm mode, user-reviewed video/text sharing and scheduled reminders |
 
 ### Phase 2 — Brain
@@ -133,18 +133,21 @@ util/     Small shared helpers                   (Phase 0+)
 ### Phase 6 — Local model
 
 - Settings can switch between the existing OpenAI-compatible cloud client and
-  MediaPipe LLM Inference running on the phone.
-- Use **Choose .task model** to import a compatible model through Android's
-  document picker. Omega copies it to app-private storage; model binaries are
-  not bundled in the APK or downloaded by Omega. Models must be supported
-  MediaPipe LLM Inference `.task` files (not arbitrary GGUF files); use a
-  compatible instruction/chat model that can follow Omega's JSON response
-  format.
+  on-device inference. The local engine accepts MediaPipe LLM Inference `.task`
+  models and llama.cpp `.gguf` models.
+- **Choose .task / .gguf model** imports through Android's document picker and
+  copies the file to app-private storage. Model weights are not bundled in the
+  APK or downloaded by Omega. Use a supported instruction/chat model; GGUF
+  inference currently requires `arm64-v8a` and uses the pinned
+  `dev.ffmpegkit-maintained:llama-android:0.1.1` runtime.
+- On memory-limited phones, choose a small Q4-quantized model and close other
+  apps first. A Qwen 2B GGUF may still be too large or slow for a particular
+  device/quantization. An unsupported model or load/inference failure appears
+  in the app; Omega never silently falls back to cloud.
 - Local inference reuses the loaded model during the app session and releases
-  it when local mode is switched off or the ViewModel is cleared. Model files
-  can be large and inference is intended for capable devices with enough free
-  storage and memory. An unsupported model or insufficient device resources
-  produces an inline error rather than sending the prompt to the cloud.
+  it when local mode is switched off or the ViewModel is cleared. GGUF runtime
+  license notices are bundled at `app/src/main/assets/third_party_licenses/`;
+  user-selected model files remain subject to their publisher's license.
 - The selected model, conversation prompts and model replies stay on-device
   during inference. Android `SpeechRecognizer` is a separate system service
   and may use network access to transcribe speech.
