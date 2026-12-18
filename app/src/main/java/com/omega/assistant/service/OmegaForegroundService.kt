@@ -22,6 +22,7 @@ import com.omega.assistant.brain.ChatTurn
 import com.omega.assistant.brain.LlmException
 import com.omega.assistant.brain.LlmSettings
 import com.omega.assistant.brain.LocalLlm
+import com.omega.assistant.brain.PlainChatPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -352,6 +353,12 @@ class OmegaForegroundService : Service() {
             addBackgroundTurn("user", safeText)
             addBackgroundTurn("assistant", greeting)
             speakBackgroundReply(greeting, text)
+            return
+        }
+        PlainChatPolicy.instantReply(safeText)?.let { reply ->
+            addBackgroundTurn("user", safeText)
+            addBackgroundTurn("assistant", reply)
+            speakBackgroundReply(reply, text)
             return
         }
 

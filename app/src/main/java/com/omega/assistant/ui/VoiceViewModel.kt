@@ -22,6 +22,7 @@ import com.omega.assistant.brain.LlmException
 import com.omega.assistant.brain.LlmSettings
 import com.omega.assistant.brain.LocalLlm
 import com.omega.assistant.brain.OmegaResponse
+import com.omega.assistant.brain.PlainChatPolicy
 import com.omega.assistant.brain.SystemPrompt
 import com.omega.assistant.safety.ActionWhitelist
 import com.omega.assistant.safety.ConfirmationManager
@@ -138,6 +139,10 @@ class VoiceViewModel(private val app: Application) :
 
     /** Mic tap: toggle listening and keep a foreground Stop notification visible. */
     fun onMicTapped() {
+        if (isThinking) {
+            errorMessage = "Omega is still generating a reply. Wait for it to finish before starting another recording."
+            return
+        }
         errorMessage = null
         if (isListening) {
             engine.stopListening()
@@ -241,6 +246,11 @@ class VoiceViewModel(private val app: Application) :
     // ---- VoiceEngine.Listener (main thread) --------------------------------
 
     override fun onListeningChanged(listening: Boolean) {
+        if (listening && isThinking) {
+            engine.stopListening()
+            isListening = false
+            return
+        }
         isListening = listening
         if (!listening) {
             partialTranscript = null
@@ -268,6 +278,10 @@ class VoiceViewModel(private val app: Application) :
     }
 
     override fun onFinalTranscript(text: String) {
+        // A completed transcript ends this recognition session; don't leave the UI
+        // claiming to listen while the model is working on the answer.
+        isListening = false
+        engine.stopListening()
         partialTranscript = null
         val safeText = sanitizeUserText(text)
         addMessage(safeText, fromOmega = false)
@@ -292,6 +306,12 @@ class VoiceViewModel(private val app: Application) :
         BackgroundGreeting.replyTo(safeText)?.let { reply ->
             rememberHistory("assistant", reply)
             addMessage(reply, fromOmega = true, debugLine = "instant greeting")
+            engine.speak(reply)
+            return
+        }
+        PlainChatPolicy.instantReply(safeText)?.let { reply ->
+            rememberHistory("assistant", reply)
+            addMessage(reply, fromOmega = true, debugLine = "instant response")
             engine.speak(reply)
             return
         }
@@ -333,6 +353,10 @@ class VoiceViewModel(private val app: Application) :
     }
 
     private fun generateReply(text: String) {
+        if (isThinking) {
+            errorMessage = "Omega is still generating the previous reply. Please wait for it to finish."
+            return
+        }
         if (settings.useLocalModel && settings.localModelPath.isBlank()) {
             errorMessage = "Import a supported on-device .task or .gguf model in Settings first."
             return
@@ -345,6 +369,9 @@ class VoiceViewModel(private val app: Application) :
             return
         }
 
+        val useCompactPrompt = settings.useLocalModel && PlainChatPolicy.isPlainChat(text, settings.agentMode)
+        engine.stopListening()
+        isListening = false
         isThinking = true
         viewModelScope.launch {
             try {
@@ -357,11 +384,20 @@ class VoiceViewModel(private val app: Application) :
                 val attachedMedia = if (settings.agentMode == AgentDirectory.CREATOR && settings.creatorMediaUri.isNotBlank()) {
                     " A user-selected video attachment is available for creator share actions."
                 } else ""
-                val activePrompt = systemPrompt + AgentDirectory.promptFor(settings.agentMode) +
-                    "\n\nCurrent device local date/time: ${LocalDateTime.now()}. " +
-                    "For scheduled-share reminders, use this local time and ISO-8601 local date/time. Ask if the requested time is ambiguous." +
-                    attachedMedia
-                val response = client.complete(activePrompt, history.toList(), text)
+                val activePrompt = if (useCompactPrompt) {
+                    PlainChatPolicy.SYSTEM_PROMPT
+                } else {
+                    systemPrompt + AgentDirectory.promptFor(settings.agentMode) +
+                        "\n\nCurrent device local date/time: ${LocalDateTime.now()}. " +
+                        "For scheduled-share reminders, use this local time and ISO-8601 local date/time. Ask if the requested time is ambiguous." +
+                        attachedMedia
+                }
+                val requestHistory = if (useCompactPrompt) {
+                    history.takeLast(4).map { turn -> turn.copy(content = turn.content.take(500)) }
+                } else {
+                    history.toList()
+                }
+                val response = client.complete(activePrompt, requestHistory, text)
 
                 val spoken = response.say?.takeIf { it.isNotBlank() }?.let(::sanitizeModelSay)
                 rememberHistory("assistant", spoken.orEmpty())
@@ -372,8 +408,16 @@ class VoiceViewModel(private val app: Application) :
                 )
 
                 when (response.actionType) {
-                    ActionType.LOCAL_TOOL -> handleToolRequest(response, forceConfirmation = false)
-                    ActionType.CONFIRM_USER -> handleToolRequest(response, forceConfirmation = true)
+                    ActionType.LOCAL_TOOL -> if (useCompactPrompt) {
+                        refuseTool("This request needs an app action. Open Omega for the full safety and confirmation flow.")
+                    } else {
+                        handleToolRequest(response, forceConfirmation = false)
+                    }
+                    ActionType.CONFIRM_USER -> if (useCompactPrompt) {
+                        refuseTool("This request needs an app action. Open Omega for the full safety and confirmation flow.")
+                    } else {
+                        handleToolRequest(response, forceConfirmation = true)
+                    }
                     ActionType.RESPOND_TEXT -> spoken?.let { engine.speak(it) }
                     ActionType.CLOUD_API -> {
                         val message = "Cloud routing isn't available in this phase."

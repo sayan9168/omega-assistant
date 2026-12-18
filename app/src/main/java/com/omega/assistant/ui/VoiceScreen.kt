@@ -209,7 +209,11 @@ fun VoiceScreen(
                 // Phase 2: the model request runs off the main thread.
                 if (viewModel.isThinking) {
                     Text(
-                        text = "Thinking…",
+                        text = if (viewModel.settings.useLocalModel) {
+                            "Thinking on-device… The first reply may take longer."
+                        } else {
+                            "Waiting for the selected model…"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -226,11 +230,15 @@ fun VoiceScreen(
                             else -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
+                    enabled = !viewModel.isThinking,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        if (viewModel.isListening) "Listening… tap to stop"
-                        else "Tap to speak"
+                        when {
+                            viewModel.isThinking -> "Waiting for reply…"
+                            viewModel.isListening -> "Listening… tap to stop"
+                            else -> "Tap to speak"
+                        }
                     )
                 }
             }
