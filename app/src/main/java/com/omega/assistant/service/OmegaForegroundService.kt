@@ -521,7 +521,7 @@ class OmegaForegroundService : Service() {
         private const val NOTIFICATION_ID = 4107
         private val BENGALI_SCRIPT = Regex("[\\u0980-\\u09FF]")
         private val DEVANAGARI_SCRIPT = Regex("[\\u0900-\\u097F]")
-        private const val BACKGROUND_SYSTEM_PROMPT = """
+        private val BACKGROUND_SYSTEM_PROMPT = """
             You are Omega, an on-device voice assistant. Give concise, useful answers in the user's language.
             This background mode has no tools and cannot operate other apps. Never claim to have taken an action.
             If the user asks you to send, delete, purchase, post, call, change settings, or control another app,
