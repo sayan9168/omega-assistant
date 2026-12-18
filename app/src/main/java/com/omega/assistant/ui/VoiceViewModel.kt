@@ -80,6 +80,14 @@ class VoiceViewModel(private val app: Application) :
     var isListening by mutableStateOf(false)
         private set
 
+    /** True only while this process has explicitly started wake-word mode. */
+    var wakeWordEnabled by mutableStateOf(false)
+        private set
+
+    /** Async foreground-service or recognizer failures shown in Settings. */
+    var wakeWordStatusError by mutableStateOf<String?>(null)
+        private set
+
     /** True while an LLM request is in flight. */
     var isThinking by mutableStateOf(false)
         private set
@@ -95,10 +103,16 @@ class VoiceViewModel(private val app: Application) :
     private var nextId = 0L
 
     init {
+        // A saved preference must not make the UI claim an FGS is active after
+        // Android has killed the app process. Wake word requires a fresh opt-in.
+        settings.wakeWordEnabled = false
+        wakeWordEnabled = false
         engine.listener = this
         VoiceSessionController.register(
             onStop = {
                 settings.wakeWordEnabled = false
+                wakeWordEnabled = false
+                wakeWordStatusError = null
                 confirmationTimeout?.let(confirmationHandler::removeCallbacks)
                 confirmationTimeout = null
                 confirmationManager.cancel()
@@ -109,6 +123,8 @@ class VoiceViewModel(private val app: Application) :
             onWakeWord = { startListeningFromWakeWord() },
             onServiceError = { message ->
                 settings.wakeWordEnabled = false
+                wakeWordEnabled = false
+                wakeWordStatusError = message
                 engine.stopListening()
                 VoiceSessionController.stop(app)
                 isListening = false
@@ -139,8 +155,10 @@ class VoiceViewModel(private val app: Application) :
 
     /** Start/stop optional wake-word mode. Returns an error string for Settings UI. */
     fun setWakeWordEnabled(enabled: Boolean): String? {
+        wakeWordStatusError = null
         if (!enabled) {
             settings.wakeWordEnabled = false
+            wakeWordEnabled = false
             if (isListening) VoiceSessionController.startListening(app)
             else VoiceSessionController.stop(app)
             return null
@@ -155,11 +173,15 @@ class VoiceViewModel(private val app: Application) :
         }
         return try {
             settings.wakeWordEnabled = true
+            wakeWordEnabled = true
             VoiceSessionController.startWakeWord(app)
             null
         } catch (error: Exception) {
             settings.wakeWordEnabled = false
-            readableError(error, "Could not start wake-word mode")
+            wakeWordEnabled = false
+            val message = readableError(error, "Could not start wake-word mode")
+            wakeWordStatusError = message
+            message
         }
     }
 
@@ -169,7 +191,11 @@ class VoiceViewModel(private val app: Application) :
             VoiceSessionController.startListening(app)
             engine.startListening()
         } catch (error: Exception) {
-            errorMessage = readableError(error, "Hey Omega was heard, but listening could not start")
+            val message = readableError(error, "Hey Omega was heard, but listening could not start")
+            settings.wakeWordEnabled = false
+            wakeWordEnabled = false
+            wakeWordStatusError = message
+            errorMessage = message
             VoiceSessionController.stop(app)
         }
     }
@@ -177,7 +203,14 @@ class VoiceViewModel(private val app: Application) :
     private fun resumeWakeWordOrStop() {
         if (settings.wakeWordEnabled) {
             runCatching { VoiceSessionController.startWakeWord(app) }
-                .onFailure { errorMessage = readableError(it, "Wake word could not restart") }
+                .onFailure {
+                    val message = readableError(it, "Wake word could not restart")
+                    settings.wakeWordEnabled = false
+                    wakeWordEnabled = false
+                    wakeWordStatusError = message
+                    errorMessage = message
+                    VoiceSessionController.stop(app)
+                }
         } else {
             VoiceSessionController.stop(app)
         }
