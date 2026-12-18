@@ -172,13 +172,13 @@ class LocalLlm(
     private suspend fun getOrCreateGgufModel(): LlamaModel {
         val modified = modelFile.lastModified()
         val length = modelFile.length()
-        runtime.loadedGgufModel?.let { current ->
-            if (modified == runtime.loadedGgufModified && length == runtime.loadedGgufLength) {
+        runtime.ggufModel?.let { current ->
+            if (modified == runtime.ggufModified && length == runtime.ggufLength) {
                 Log.d(TAG, "Reusing loaded GGUF model; no file copy or reload")
                 return current
             }
             runCatching { Llama.releaseModel(current) }
-            runtime.loadedGgufModel = null
+            runtime.ggufModel = null
         }
         val threads = LocalThreadPolicy.inferenceThreads(Runtime.getRuntime().availableProcessors())
         val startedAt = SystemClock.elapsedRealtime()
@@ -197,9 +197,9 @@ class LocalLlm(
                     gpuLayers = 0
                 )
             ).also {
-                runtime.loadedGgufModel = it
-                runtime.loadedGgufModified = modified
-                runtime.loadedGgufLength = length
+                runtime.ggufModel = it
+                runtime.ggufModified = modified
+                runtime.ggufLength = length
                 Log.i(TAG, "GGUF model and context ready in ${SystemClock.elapsedRealtime() - startedAt} ms")
                 onModelLoadStatus(null)
             }
