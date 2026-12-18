@@ -116,14 +116,14 @@ util/     Small shared helpers                   (Phase 0+)
   service type/permissions are declared. On Android 13+, Omega asks for
   notification permission before starting the mic so Stop stays visible.
 - Optional **Hey Omega** wake word is **off by default**. Enabling it keeps the
-  microphone active through Android's speech recognizer and the persistent
-  Stop notification. Speech recognition may use network and battery; turn it
-  off in Settings or tap Stop at any time.
-- No boot auto-start or hidden listening. Wake-word listening starts only after
-  the user opts in while the app is open. Android and OEM battery managers can
-  still stop background work; uninterrupted uptime is not guaranteed. On OPPO,
-  if wake-word mode stops after screen-off, check Omega's App management >
-  Battery usage > Allow background activity when that option is available.
+  microphone active through Android's speech recognizer and a Stop notification.
+  Speech recognition may use network and battery; turn it off in Settings or tap
+  Stop at any time. There is no boot auto-start or hidden listening; the user
+  must opt in while Omega is open and opt in again after an app-process restart.
+  Android/OEM battery management may still stop background work, so uptime is
+  not guaranteed. On OPPO, if wake-word mode stops after screen-off, check
+  Omega's App management > Battery usage > Allow background activity when
+  that option is available.
 - If Android 13+ shows “Restricted setting” for Accessibility on a sideloaded
   APK, the user must allow that setting manually from Omega App info. The app
   cannot bypass the platform security gate.

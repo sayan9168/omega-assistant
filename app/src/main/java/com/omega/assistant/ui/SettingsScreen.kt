@@ -51,6 +51,8 @@ fun SettingsScreen(
     settings: LlmSettings,
     onBack: () -> Unit,
     onWakeWordChanged: (Boolean) -> String? = { null },
+    wakeWordIsEnabled: Boolean? = null,
+    wakeWordServiceError: String? = null,
     onLocalModelModeChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -309,18 +311,19 @@ fun SettingsScreen(
                 )
             }
 
+            val currentWakeWordEnabled = wakeWordIsEnabled ?: wakeWordEnabled
             Text("Background voice", style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Hey Omega wake word")
                     Text(
-                        "Off by default. When on, the microphone stays active and Android speech recognition may use network and battery. A persistent notification with Stop remains visible.",
+                        "Off by default. While active, the microphone stays in use and speech recognition may use network and battery. Omega shows a Stop notification; Android or ColorOS may still stop background work, and wake word must be enabled again after an app-process restart.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Switch(
-                    checked = wakeWordEnabled,
+                    checked = currentWakeWordEnabled,
                     onCheckedChange = { enabled ->
                         val error = onWakeWordChanged(enabled)
                         wakeWordError = error
@@ -329,7 +332,10 @@ fun SettingsScreen(
                 )
             }
             wakeWordError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (wakeWordEnabled && Build.MANUFACTURER.equals("OPPO", ignoreCase = true)) {
+            wakeWordServiceError?.takeIf { it != wakeWordError }?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            if (currentWakeWordEnabled && Build.MANUFACTURER.equals("OPPO", ignoreCase = true)) {
                 Text(
                     "OPPO/ColorOS tip: if Hey Omega stops after the screen is off, check Settings > Apps > App management > Omega > Battery usage and allow background activity if that option is available. Keep Omega's ongoing microphone notification visible. ColorOS may still stop background work; uninterrupted operation cannot be guaranteed.",
                     style = MaterialTheme.typography.bodySmall,

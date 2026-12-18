@@ -202,7 +202,11 @@ class OmegaForegroundService : Service() {
         if (!wakeMode || commandMode) return
         commandMode = true
         stopWakeRecognizer()
-        enterForeground("Omega heard Hey Omega", "Speak your command, or tap Stop.")
+        if (!enterForeground("Omega heard Hey Omega", "Speak your command, or tap Stop.")) {
+            wakeMode = false
+            commandMode = false
+            return
+        }
         if (VoiceSessionController.hasWakeListener()) {
             VoiceSessionController.notifyWakeWord()
         } else {
