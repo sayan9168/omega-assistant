@@ -35,6 +35,7 @@ import com.omega.assistant.service.VoiceSessionController
 import com.omega.assistant.tools.ToolRegistry
 import com.omega.assistant.util.echoReply
 import com.omega.assistant.util.readableError
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import kotlinx.serialization.json.JsonObject
@@ -92,6 +93,10 @@ class VoiceViewModel(private val app: Application) :
 
     /** True while an LLM request is in flight. */
     var isThinking by mutableStateOf(false)
+        private set
+
+    /** Indeterminate native model-load stage; llama-android exposes no percentage callback. */
+    var modelLoadStatus by mutableStateOf<String?>(null)
         private set
 
     /** Non-fatal, human-readable error shown inline in the UI. */
@@ -346,7 +351,11 @@ class VoiceViewModel(private val app: Application) :
         val path = settings.localModelPath
         if (localLlmPath != path) {
             localLlm?.close()
-            localLlm = LocalLlm(app, java.io.File(path))
+            localLlm = LocalLlm(app, java.io.File(path)) { status ->
+                viewModelScope.launch(Dispatchers.Main.immediate) {
+                    modelLoadStatus = status
+                }
+            }
             localLlmPath = path
         }
         return checkNotNull(localLlm)
@@ -430,6 +439,7 @@ class VoiceViewModel(private val app: Application) :
             } catch (error: Exception) {
                 errorMessage = readableError(error, "The model could not reply")
             } finally {
+                modelLoadStatus = null
                 isThinking = false
             }
         }

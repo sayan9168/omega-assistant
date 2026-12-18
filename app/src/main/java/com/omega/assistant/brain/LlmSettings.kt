@@ -50,6 +50,11 @@ class LlmSettings(context: Context) {
         get() = read(KEY_LOCAL_MODEL_PATH, "")
         set(value) = write(KEY_LOCAL_MODEL_PATH, value)
 
+    /** Source document URI is only a deduplication hint; inference always uses app-private storage. */
+    var localModelSourceUri: String
+        get() = read(KEY_LOCAL_MODEL_SOURCE_URI, "")
+        set(value) = write(KEY_LOCAL_MODEL_SOURCE_URI, value)
+
     /** Optional video selected by the user for creator share workflows. */
     var creatorMediaUri: String
         get() = read(KEY_CREATOR_MEDIA_URI, "")
@@ -127,6 +132,7 @@ class LlmSettings(context: Context) {
         private const val KEY_API_KEY = "api_key"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_LOCAL_MODEL_PATH = "local_model_path"
+        private const val KEY_LOCAL_MODEL_SOURCE_URI = "local_model_source_uri"
         private const val KEY_USE_LOCAL_MODEL = "use_local_model"
         private const val KEY_AGENT_MODE = "agent_mode"
         private const val KEY_AUTO_SAFE_ACTIONS = "auto_safe_actions"

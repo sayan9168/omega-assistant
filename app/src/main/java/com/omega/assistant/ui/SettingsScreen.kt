@@ -93,6 +93,9 @@ fun SettingsScreen(
                         val modelDir = File(context.filesDir, "models").apply { mkdirs() }
                         val temp = File(modelDir, "omega-model.$extension.tmp")
                         val destination = File(modelDir, "omega-model.$extension")
+                        if (settings.localModelSourceUri == uri.toString() && destination.isFile && destination.length() > 0L) {
+                            return@withContext destination
+                        }
                         try {
                             val input = context.contentResolver.openInputStream(uri)
                                 ?: error("Omega could not open that model file.")
@@ -109,8 +112,9 @@ fun SettingsScreen(
                         }
                     }
                     settings.localModelPath = imported.absolutePath
+                    settings.localModelSourceUri = uri.toString()
                     localModelName = imported.name
-                    localModelMessage = "Model copied into Omega's private app storage."
+                    localModelMessage = "Model is ready in Omega's private app storage."
                 } catch (error: Exception) {
                     localModelMessage = if (error is IllegalStateException) {
                         error.message ?: "Could not import that model."

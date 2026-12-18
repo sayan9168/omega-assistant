@@ -155,10 +155,25 @@ util/     Small shared helpers                   (Phase 0+)
   apps first. A Qwen 2B GGUF may still be too large or slow for a particular
   device/quantization. An unsupported model or load/inference failure appears
   in the app; Omega never silently falls back to cloud.
-- Local inference reuses the loaded model during the app session and releases
-  it when local mode is switched off or the ViewModel is cleared. GGUF runtime
-  license notices are bundled at `app/src/main/assets/third_party_licenses/`;
-  user-selected model files remain subject to their publisher's license.
+- GGUF models are loaded from the app-private file on disk. The pinned
+  llama.cpp wrapper's `llama_model_default_params()` enables mmap by default;
+  weights are not copied into a second Java/Kotlin byte array. Omega logs load
+  duration and shows an indeterminate loading stage (the wrapper exposes no
+  percentage callback). Model instances are shared within the app process
+  between the foreground UI and the opted-in voice service, serialized for
+  inference, and released when the last client closes. Re-selecting the exact
+  same document URI reuses the existing private copy.
+- GGUF uses a 2,048-token context and a starting inference thread count derived
+  from Android's available processors, capped at six. The wrapper does not
+  expose batch-size controls or a separate model-load thread setting. Its
+  published `0.1.1` CPU artifact is built without Vulkan/OpenCL/NPU backends;
+  `gpuLayers=0` is therefore deliberate. GPU acceleration is not available in
+  this app build, and no device-specific speedup is claimed. GGUF runtime
+  license notices are bundled at
+  `app/src/main/assets/third_party_licenses/`; user-selected model files
+  remain subject to their publisher's license. CI runs JVM unit tests and
+  assembles both debug and release APKs; release signing is not configured, so
+  the release artifact is unsigned and is for build validation/manual signing.
 - The selected model, conversation prompts and model replies stay on-device
   during inference. Android `SpeechRecognizer` is a separate system service
   and may use network access to transcribe speech.

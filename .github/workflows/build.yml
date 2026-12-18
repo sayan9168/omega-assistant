@@ -1,6 +1,6 @@
-name: Build Omega (Debug APK)
+name: Build Omega (Debug + Release APKs)
 
-# Phase 0 CI: compile, run JVM unit tests and publish a debug APK.
+# CI: compile, run JVM unit tests and publish debug and release APKs.
 # Pushes to `main` build automatically. `workflow_dispatch` lets us build any
 # branch (including the active development branch) on demand.
 on:
@@ -11,7 +11,7 @@ on:
 
 jobs:
   build:
-    name: Unit tests + debug APK
+    name: Unit tests + debug and release APKs
     runs-on: ubuntu-latest
 
     # Action majors are pinned to Node24-native releases. Node20-based majors
@@ -40,11 +40,11 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run unit tests and assemble debug and release APKs
         shell: bash
         run: |
           set +e
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle-ci.log
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace 2>&1 | tee gradle-ci.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "::group::Gradle failure summary"
@@ -60,4 +60,13 @@ jobs:
         with:
           name: omega-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # No release signing config/secrets are present, so this is an unsigned
+      # release build for validation and manual signing, not a signed install package.
+      - name: Upload unsigned release APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: omega-release-apk-unsigned
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

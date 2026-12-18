@@ -209,7 +209,7 @@ fun VoiceScreen(
                 // Phase 2: the model request runs off the main thread.
                 if (viewModel.isThinking) {
                     Text(
-                        text = if (viewModel.settings.useLocalModel) {
+                        text = viewModel.modelLoadStatus ?: if (viewModel.settings.useLocalModel) {
                             "Thinking on-device… The first reply may take longer."
                         } else {
                             "Waiting for the selected model…"
