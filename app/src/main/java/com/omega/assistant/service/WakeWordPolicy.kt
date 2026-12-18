@@ -3,10 +3,13 @@ package com.omega.assistant.service
 /** Pure wake-word and restart policy so Phase 5 behavior is unit-testable. */
 object WakeWordMatcher {
     private val phrase = Regex("\\bhey\\W+omega\\b", RegexOption.IGNORE_CASE)
+    private val bengaliPhrase = Regex("(?:হেই|হে)\\W*ওমেগা")
+    private val hindiPhrase = Regex("हे\\W*ओमेगा")
 
-    /** Accept recognizer variants such as "Hey Omega", "hey, Omega" and punctuation. */
-    fun matches(results: Iterable<String>?): Boolean =
-        results?.any { phrase.containsMatchIn(it) } == true
+    /** Accept English plus common Bengali/Hindi transcription variants. */
+    fun matches(results: Iterable<String>?): Boolean = results?.any {
+        phrase.containsMatchIn(it) || bengaliPhrase.containsMatchIn(it) || hindiPhrase.containsMatchIn(it)
+    } == true
 }
 
 /** Exponential retry delay prevents rapid recognizer restarts wasting battery. */

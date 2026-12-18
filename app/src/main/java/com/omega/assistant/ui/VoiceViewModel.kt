@@ -61,7 +61,7 @@ class VoiceViewModel(private val app: Application) :
     /** Shared with the Settings screen; persisted in encrypted preferences. */
     val settings = LlmSettings(app)
 
-    private val engine = VoiceEngine(app.applicationContext)
+    private val engine = VoiceEngine(app.applicationContext) { settings.speechLanguageTag() }
     private val toolRegistry = ToolRegistry.default(app.applicationContext, settings)
     private val systemPrompt = SystemPrompt.load(app, toolRegistry.toolDescriptions())
     private val confirmationManager = ConfirmationManager()

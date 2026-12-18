@@ -78,6 +78,23 @@ class LlmSettings(context: Context) {
         get() = read(KEY_AUTO_SAFE_ACTIONS, "false").toBooleanStrictOrNull() ?: false
         set(value) = write(KEY_AUTO_SAFE_ACTIONS, value.toString())
 
+    /** Requested speech recognition locale: system, Bengali, Hindi or English. */
+    var speechLanguage: String
+        get() = read(KEY_SPEECH_LANGUAGE, SPEECH_LANGUAGE_SYSTEM).let { value ->
+            value.takeIf { it in SPEECH_LANGUAGE_OPTIONS } ?: SPEECH_LANGUAGE_SYSTEM
+        }
+        set(value) = write(
+            KEY_SPEECH_LANGUAGE,
+            value.takeIf { it in SPEECH_LANGUAGE_OPTIONS } ?: SPEECH_LANGUAGE_SYSTEM
+        )
+
+    fun speechLanguageTag(): String = when (speechLanguage) {
+        SPEECH_LANGUAGE_BENGALI -> "bn-IN"
+        SPEECH_LANGUAGE_HINDI -> "hi-IN"
+        SPEECH_LANGUAGE_ENGLISH -> "en-IN"
+        else -> java.util.Locale.getDefault().toLanguageTag()
+    }
+
     /** Optional continuous wake-word recognition; off by default. */
     var wakeWordEnabled: Boolean
         get() = read(KEY_WAKE_WORD, "false").toBooleanStrictOrNull() ?: false
@@ -116,6 +133,17 @@ class LlmSettings(context: Context) {
         private const val KEY_CREATOR_MEDIA_URI = "creator_media_uri"
         private const val KEY_CREATOR_MEDIA_MIME = "creator_media_mime"
         private const val KEY_CREATOR_MEDIA_NAME = "creator_media_name"
+        private const val KEY_SPEECH_LANGUAGE = "speech_language"
+        const val SPEECH_LANGUAGE_SYSTEM = "system"
+        const val SPEECH_LANGUAGE_BENGALI = "bn"
+        const val SPEECH_LANGUAGE_HINDI = "hi"
+        const val SPEECH_LANGUAGE_ENGLISH = "en"
+        private val SPEECH_LANGUAGE_OPTIONS = setOf(
+            SPEECH_LANGUAGE_SYSTEM,
+            SPEECH_LANGUAGE_BENGALI,
+            SPEECH_LANGUAGE_HINDI,
+            SPEECH_LANGUAGE_ENGLISH
+        )
 
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"

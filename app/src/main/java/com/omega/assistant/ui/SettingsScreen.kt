@@ -71,6 +71,7 @@ fun SettingsScreen(
     var localModelMessage by remember { mutableStateOf<String?>(null) }
     var importingModel by remember { mutableStateOf(false) }
     var wakeWordEnabled by remember { mutableStateOf(settings.wakeWordEnabled) }
+    var speechLanguage by remember { mutableStateOf(settings.speechLanguage) }
     var wakeWordError by remember { mutableStateOf<String?>(null) }
 
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -314,11 +315,36 @@ fun SettingsScreen(
 
             val currentWakeWordEnabled = wakeWordIsEnabled ?: wakeWordEnabled
             Text("Background voice", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Speech recognition language",
+                style = MaterialTheme.typography.titleSmall
+            )
+            listOf(
+                LlmSettings.SPEECH_LANGUAGE_SYSTEM to "System default",
+                LlmSettings.SPEECH_LANGUAGE_BENGALI to "বাংলা (India)",
+                LlmSettings.SPEECH_LANGUAGE_HINDI to "हिन्दी (India)",
+                LlmSettings.SPEECH_LANGUAGE_ENGLISH to "English (India)"
+            ).forEach { (code, label) ->
+                FilterChip(
+                    selected = speechLanguage == code,
+                    onClick = {
+                        speechLanguage = code
+                        settings.speechLanguage = code
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Text(
+                "The system's on-device recognizer is preferred when available. Language availability depends on the installed speech service and downloaded language packs.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Hey Omega wake word")
                     Text(
-                        "Off by default. While active, the microphone stays in use and speech recognition may use network and battery. If Omega's app process is not available, Hey Omega can answer basic greetings like hello/hi without opening the app; open Omega for model-powered replies. Omega shows a Stop notification; Android or ColorOS may still stop background work, and wake word must be enabled again after an app-process restart.",
+                        "Off by default. While active, the microphone stays in use and consumes battery. Omega prefers Android on-device speech recognition when available; otherwise the system recognizer may use network. If the app process is unavailable, Hey Omega can answer greetings and use an imported local model for plain questions without opening the app. Background requests never use cloud or run app-control actions; open Omega for those. Stop is always in the notification; Android/ColorOS may still stop background work, and wake word must be enabled again after an app-process restart.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

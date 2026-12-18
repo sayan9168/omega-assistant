@@ -13,6 +13,8 @@ class BackgroundGreetingTest {
         assertEquals(expected, BackgroundGreeting.replyTo("Hi!"))
         assertEquals(expected, BackgroundGreeting.replyTo("HEY Omega"))
         assertEquals(expected, BackgroundGreeting.replyTo("Namaste Omega"))
+        assertEquals("হ্যালো! ওমেগা শুনছে। কীভাবে সাহায্য করতে পারি?", BackgroundGreeting.replyTo("হ্যালো"))
+        assertEquals("नमस्ते! ओमेगा सुन रहा है। मैं आपकी कैसे मदद कर सकता हूँ?", BackgroundGreeting.replyTo("नमस्ते"))
     }
 
     @Test

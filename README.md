@@ -117,11 +117,18 @@ util/     Small shared helpers                   (Phase 0+)
   notification permission before starting the mic so Stop stays visible.
 - Optional **Hey Omega** wake word is **off by default**. Enabling it keeps the
   microphone active through Android's speech recognizer and a Stop notification.
-  If the app process is unavailable after the wake phrase, Omega can speak a
-  deterministic reply to simple greetings such as “hello” or “hi” without
-  opening the Activity; other requests are not sent to a model and need the app
-  open for full assistant replies. Speech recognition may use network and
-  battery; turn it off in Settings or tap Stop at any time. There is no boot
+  If the app process is unavailable after the wake phrase, Omega can answer
+  greetings directly and use an imported local model for plain Q&A without
+  opening the Activity. This background path is local-only, never executes
+  tools or app-control actions, and refuses cloud mode rather than silently
+  sending requests to a remote model. A short background conversation history
+  is kept in service memory only and cleared when voice mode ends. Speech
+  recognition prefers Android's on-device recognizer when available; otherwise
+  the platform recognizer may use network. Settings offers System, Bengali,
+  Hindi and English recognition
+  locales; actual offline language support depends on the installed speech
+  service and downloaded language packs. Turn it off in Settings or tap Stop at
+  any time. There is no boot
   auto-start or hidden listening; the user
   must opt in while Omega is open and opt in again after an app-process restart.
   Android/OEM battery management may still stop background work, so uptime is

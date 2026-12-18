@@ -52,6 +52,9 @@ class LocalLlm(
         val prompt = buildLocalPrompt(systemPrompt, history, userText)
         val inference = try {
             getOrCreateTaskInference()
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to load the .task model. Close other apps or choose a smaller model.")
         } catch (_: Exception) {
             throw LlmException("Could not load the .task model. It may need more memory or use an unsupported format.")
         }
@@ -65,6 +68,9 @@ class LocalLlm(
             }
         } catch (error: LlmException) {
             throw error
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to answer. Close other apps or choose a smaller model.")
         } catch (_: Exception) {
             throw LlmException("On-device inference failed. The model may be too large for this device.")
         }
@@ -80,6 +86,9 @@ class LocalLlm(
         }
         val model = try {
             getOrCreateGgufModel()
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to load this GGUF. Close other apps or choose a smaller quantized model.")
         } catch (_: Exception) {
             throw LlmException("Could not load this GGUF model. Choose a chat/instruct GGUF and ensure the phone has enough free memory.")
         }
@@ -101,6 +110,9 @@ class LocalLlm(
             }
         } catch (error: LlmException) {
             throw error
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory for GGUF inference. Close other apps or use a smaller Q4 chat model.")
         } catch (_: Exception) {
             throw LlmException("GGUF inference failed. Try a smaller Q4-quantized chat model or free more memory.")
         }

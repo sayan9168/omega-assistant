@@ -25,6 +25,12 @@ class WakeWordMatcherTest {
     @Test fun checksAllRecognitionAlternatives() {
         assertTrue(WakeWordMatcher.matches(listOf("noise", "Hey Omega")))
     }
+
+    @Test fun recognizesBengaliAndHindiTranscriptions() {
+        assertTrue(WakeWordMatcher.matches(listOf("হেই ওমেগা")))
+        assertTrue(WakeWordMatcher.matches(listOf("হে, ওমেগা")))
+        assertTrue(WakeWordMatcher.matches(listOf("हे ओमेगा")))
+    }
 }
 
 class RecognitionBackoffTest {
