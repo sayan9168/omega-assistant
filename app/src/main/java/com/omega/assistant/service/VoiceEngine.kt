@@ -2,6 +2,7 @@ package com.omega.assistant.service
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,7 +28,10 @@ import java.util.Locale
  * Screen automation lives in `OmegaAccessibilityService`. This class wraps only
  * STT/TTS; `OmegaForegroundService` provides the visible active-mic notification.
  */
-class VoiceEngine(context: Context) {
+class VoiceEngine(
+    context: Context,
+    private val speechLanguageTag: () -> String = { Locale.getDefault().toLanguageTag() }
+) {
 
     /** All callbacks are delivered on the main thread. */
     interface Listener {
@@ -107,6 +111,8 @@ class VoiceEngine(context: Context) {
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             try {
@@ -153,6 +159,13 @@ class VoiceEngine(context: Context) {
 
     private fun speakNow(text: String) {
         try {
+            val targetLocale = when {
+                BENGALI_SCRIPT.containsMatchIn(text) -> Locale.forLanguageTag("bn-IN")
+                DEVANAGARI_SCRIPT.containsMatchIn(text) -> Locale.forLanguageTag("hi-IN")
+                else -> Locale.forLanguageTag(speechLanguageTag())
+            }
+            val languageStatus = tts?.setLanguage(targetLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            if (languageStatus < TextToSpeech.LANG_AVAILABLE) tts?.setLanguage(Locale.getDefault())
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "omega-utterance")
         } catch (error: Exception) {
             listener?.onError(readableError(error, "Omega could not speak the reply"))
@@ -168,16 +181,31 @@ class VoiceEngine(context: Context) {
         }
     }
 
+    /** Use Android's on-device recognizer when available; otherwise use the configured system service. */
+    private fun isRecognitionAvailable(): Boolean =
+        SpeechRecognizer.isRecognitionAvailable(appContext) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext))
+
+    private fun createRecognizer(): SpeechRecognizer =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+        ) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(appContext)
+        }
+
     /** Create the recognizer lazily, on the main thread. Returns false on failure. */
     private fun ensureRecognizer(): Boolean {
         if (recognizer != null) return true
         return try {
-            if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            if (!isRecognitionAvailable()) {
                 listener?.onListeningChanged(false)
                 listener?.onError("Speech recognition isn't available on this device.")
                 false
             } else {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).also {
+                recognizer = createRecognizer().also {
                     it.setRecognitionListener(recognitionListener)
                 }
                 true
@@ -249,5 +277,10 @@ class VoiceEngine(context: Context) {
             ttsReady = false
             pendingSpeech = null
         }
+    }
+
+    private companion object {
+        val BENGALI_SCRIPT = Regex("[\\u0980-\\u09FF]")
+        val DEVANAGARI_SCRIPT = Regex("[\\u0900-\\u097F]")
     }
 }

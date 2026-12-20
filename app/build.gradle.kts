@@ -22,6 +22,9 @@ android {
 
     buildTypes {
         release {
+            // Personal-use CI APK: debug keystore signing makes the release variant installable.
+            // Do not use this signing identity for public distribution.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

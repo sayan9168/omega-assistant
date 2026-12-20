@@ -117,11 +117,18 @@ util/     Small shared helpers                   (Phase 0+)
   notification permission before starting the mic so Stop stays visible.
 - Optional **Hey Omega** wake word is **off by default**. Enabling it keeps the
   microphone active through Android's speech recognizer and a Stop notification.
-  If the app process is unavailable after the wake phrase, Omega can speak a
-  deterministic reply to simple greetings such as “hello” or “hi” without
-  opening the Activity; other requests are not sent to a model and need the app
-  open for full assistant replies. Speech recognition may use network and
-  battery; turn it off in Settings or tap Stop at any time. There is no boot
+  If the app process is unavailable after the wake phrase, Omega can answer
+  greetings directly and use an imported local model for plain Q&A without
+  opening the Activity. This background path is local-only, never executes
+  tools or app-control actions, and refuses cloud mode rather than silently
+  sending requests to a remote model. A short background conversation history
+  is kept in service memory only and cleared when voice mode ends. Speech
+  recognition prefers Android's on-device recognizer when available; otherwise
+  the platform recognizer may use network. Settings offers System, Bengali,
+  Hindi and English recognition
+  locales; actual offline language support depends on the installed speech
+  service and downloaded language packs. Turn it off in Settings or tap Stop at
+  any time. There is no boot
   auto-start or hidden listening; the user
   must opt in while Omega is open and opt in again after an app-process restart.
   Android/OEM battery management may still stop background work, so uptime is
@@ -148,10 +155,27 @@ util/     Small shared helpers                   (Phase 0+)
   apps first. A Qwen 2B GGUF may still be too large or slow for a particular
   device/quantization. An unsupported model or load/inference failure appears
   in the app; Omega never silently falls back to cloud.
-- Local inference reuses the loaded model during the app session and releases
-  it when local mode is switched off or the ViewModel is cleared. GGUF runtime
-  license notices are bundled at `app/src/main/assets/third_party_licenses/`;
-  user-selected model files remain subject to their publisher's license.
+- GGUF models are loaded from the app-private file on disk. The pinned
+  llama.cpp wrapper's `llama_model_default_params()` enables mmap by default;
+  weights are not copied into a second Java/Kotlin byte array. Omega logs load
+  duration and shows an indeterminate loading stage (the wrapper exposes no
+  percentage callback). Model instances are shared within the app process
+  between the foreground UI and the opted-in voice service, serialized for
+  inference, and released when the last client closes. Re-selecting the exact
+  same document URI reuses the existing private copy.
+- GGUF uses a 2,048-token context and a starting inference thread count derived
+  from Android's available processors, capped at six. The wrapper does not
+  expose batch-size controls or a separate model-load thread setting. Its
+  published `0.1.1` CPU artifact is built without Vulkan/OpenCL/NPU backends;
+  `gpuLayers=0` is therefore deliberate. GPU acceleration is not available in
+  this app build, and no device-specific speedup is claimed. GGUF runtime
+  license notices are bundled at
+  `app/src/main/assets/third_party_licenses/`; user-selected model files
+  remain subject to their publisher's license. CI runs JVM unit tests, builds
+  both APK variants and verifies the release APK signature. For personal-use
+  installation, the release variant uses the CI debug keystore—not a distribution
+  signing key. Separate CI runs may have different debug keys, so an in-place
+  update might require uninstalling the previous build first.
 - The selected model, conversation prompts and model replies stay on-device
   during inference. Android `SpeechRecognizer` is a separate system service
   and may use network access to transcribe speech.
