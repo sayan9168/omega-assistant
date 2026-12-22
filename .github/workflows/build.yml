@@ -124,4 +124,4 @@ jobs:
         run: |
           set -euo pipefail
           tag="omega-apk-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" Omega.apk Omega.apk.sha256 --title "Omega installable APK (build ${GITHUB_RUN_NUMBER})" --notes "Direct-download APK. SHA-256 is provided alongside the APK. Android 8.0 (API 26) or newer is required. This personal-use APK is CI debug-signed; uninstall an older Omega build first if Android rejects an update because it was signed by a different CI run." --prerelease --target "$GITHUB_SHA"
+          gh release create "$tag" Omega.apk Omega.apk.sha256 --repo "$GITHUB_REPOSITORY" --title "Omega installable APK (build ${GITHUB_RUN_NUMBER})" --notes "Direct-download APK. SHA-256 is provided alongside the APK. Android 8.0 (API 26) or newer is required. This personal-use APK is CI debug-signed; uninstall an older Omega build first if Android rejects an update because it was signed by a different CI run." --prerelease --target "$GITHUB_SHA"
