@@ -2,6 +2,7 @@ package com.omega.assistant
 
 import com.omega.assistant.brain.ChatTurn
 import com.omega.assistant.brain.buildGgufUserPrompt
+import com.omega.assistant.brain.buildLocalPlainTextPrompt
 import com.omega.assistant.brain.buildLocalPrompt
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,21 @@ class LocalPromptTest {
         assertTrue(prompt.indexOf("First request") < prompt.indexOf("First reply"))
         assertTrue(prompt.indexOf("First reply") < prompt.indexOf("Current request"))
         assertTrue(prompt.endsWith("Return only the JSON object required by the system instructions."))
+    }
+
+    @Test
+    fun `plain chat prompt asks for direct text and keeps context compact`() {
+        val prompt = buildLocalPlainTextPrompt(
+            "Answer briefly in plain text.",
+            listOf(ChatTurn("user", "Previous question"), ChatTurn("assistant", "Previous answer")),
+            "Current question"
+        )
+
+        assertTrue(prompt.contains("Answer briefly in plain text."))
+        assertTrue(prompt.contains("Previous question"))
+        assertTrue(prompt.contains("Current question"))
+        assertTrue(prompt.endsWith("Assistant:"))
+        assertTrue(!prompt.contains("JSON object"))
     }
 
     @Test

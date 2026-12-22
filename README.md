@@ -272,30 +272,36 @@ The Settings screen shipped in **Phase 2**:
 
 1. Open **Omega**.
 2. Tap **Settings** in the top bar.
-3. Fill in **Base URL** (an OpenAI-compatible root such as
-   `https://api.openai.com/v1`; the full `.../chat/completions` URL also works),
-   **Model** (e.g. `gpt-4o-mini`) and **API key**.
+3. Turn **Use on-device model** off to select external API mode. Fill in an
+   OpenAI-compatible **Base URL** (for example
+   `https://api.openai.com/v1`; a full `.../chat/completions` endpoint also
+   works), **Model**, and your own **API key**. All specialist profiles share
+   this selected provider/model/key; keys are not embedded per agent.
 4. The key field is **masked** — tap **Show** to reveal it briefly. It is never
    logged, echoed back, or written to the repository.
-5. Tap **Save**. Values are encrypted on-device only.
-6. Go **Back**, grant the microphone permission and speak. Omega will reply
-   using the model and show `action_type` / `tool_name` in a small debug line.
+5. Tap **Test connection** to send one short request to the current form values;
+   the API provider may charge for it. Then tap **Save**. Values are encrypted
+   on-device only.
+6. Go **Back**, grant the microphone permission and speak. Cloud mode is only
+   used after you manually turn off local mode; a failed local request never
+   falls back to cloud automatically.
 
-For on-device inference, open Settings, turn on **Use on-device model**, and
-import a compatible `.task` file; no API key is needed. Otherwise, with no
-cloud key or local model configured, Omega falls back to a local echo and shows
-a hint to open Settings. Use an `https://` Base URL for cloud mode — cleartext
-HTTP is disabled on purpose.
+For on-device inference, keep **Use on-device model** on and import a supported
+`.task` or arm64 `.gguf` instruction/chat model; no API key is needed. If local
+mode is selected without a model, Omega asks you to import one. In external API
+mode, a missing configuration produces a local echo and a Settings hint—there
+is never a silent cloud fallback. Use an `https://` Base URL; cleartext HTTP is
+disabled.
 
 Keep keys out of issues, PRs, screenshots and paste bins. If a key ever leaks,
 rotating it is the only reliable fix.
 
 ## Validation
 
-Do not build or run Gradle tests on the target device or this development
-workspace. The authoritative validation is GitHub Actions: it runs
-`testDebugUnitTest assembleDebug` on JDK 17 and uploads the debug APK only when
-both tests and compilation pass.
+Do not build or run Gradle tests in this development workspace. The
+repository's validation workflow runs `testDebugUnitTest assembleDebug
+assembleRelease` on JDK 17, verifies the release APK signature, and uploads the
+APK artifacts only when tests and builds pass.
 
 ## Security notes
 

@@ -28,7 +28,13 @@ import java.util.concurrent.TimeUnit
 fun completionEndpoint(baseUrl: String): String {
     val trimmed = baseUrl.trim().trimEnd('/')
     require(trimmed.isNotEmpty()) { "empty Base URL" }
-    return if (trimmed.endsWith("/chat/completions")) trimmed else "$trimmed/chat/completions"
+    val endpoint = if (trimmed.endsWith("/chat/completions")) trimmed else "$trimmed/chat/completions"
+    val uri = runCatching { java.net.URI(endpoint) }.getOrNull()
+    require(
+        uri != null && uri.scheme?.equals("https", ignoreCase = true) == true &&
+            !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
+    ) { "Base URL must be a valid HTTPS endpoint without embedded credentials" }
+    return endpoint
 }
 
 /**
@@ -46,14 +52,21 @@ class CloudLlm(
     private val apiKey: String
 ) : LlmClient {
 
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
-
+    private val http = SHARED_HTTP_CLIENT
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** Sends one tiny, explicit test request to the configured OpenAI-compatible endpoint. */
+    suspend fun testConnection() = withContext(Dispatchers.IO) {
+        if (model.isBlank()) throw LlmException("Enter a model name before testing the API connection.")
+        if (apiKey.isBlank()) throw LlmException("Enter an API key before testing the API connection.")
+        val content = send(
+            systemPrompt = "You are checking API connectivity. Reply with the single word OK.",
+            history = emptyList(),
+            userText = "Reply with exactly: OK",
+            strictRetry = false
+        )
+        if (content.isBlank()) throw LlmException("The API connected but returned an empty response.")
+    }
 
     override suspend fun complete(
         systemPrompt: String,
@@ -83,7 +96,7 @@ class CloudLlm(
         val request = try {
             Request.Builder()
                 .url(completionEndpoint(baseUrl))
-                .header("Authorization", "Bearer $apiKey")
+                .header("Authorization", "Bearer ${apiKey.trim()}")
                 .header("Content-Type", "application/json")
                 .post(buildRequestBody(systemPrompt, history, userText, strictRetry)
                     .toRequestBody(JSON_MEDIA_TYPE))
@@ -130,9 +143,9 @@ class CloudLlm(
             throw LlmException("No internet connection. Check your connection and try again.")
         } catch (error: LlmException) {
             throw error
-        } catch (error: Exception) {
-            // Never include the request (which contains the key) in the message.
-            throw LlmException("Could not reach the model: ${error.localizedMessage ?: "unknown error"}")
+        } catch (_: Exception) {
+            // Keep transport/library details (and any provider URL data) out of user-visible errors.
+            throw LlmException("Could not reach the configured API. Check the HTTPS Base URL and server availability.")
         }
     }
 
@@ -149,7 +162,7 @@ class CloudLlm(
         if (strictRetry) messages += message("user", "Reply with valid JSON only")
 
         return buildJsonObject {
-            put("model", model)
+            put("model", model.trim())
             put("temperature", 0.3)
             put("messages", JsonArray(messages))
         }.toString()
@@ -163,5 +176,11 @@ class CloudLlm(
     companion object {
         const val TIMEOUT_SECONDS = 30L
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val SHARED_HTTP_CLIENT = OkHttpClient.Builder()
+            .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
     }
 }

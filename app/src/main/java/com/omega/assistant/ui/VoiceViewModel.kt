@@ -406,7 +406,16 @@ class VoiceViewModel(private val app: Application) :
                 } else {
                     history.toList()
                 }
-                val response = client.complete(activePrompt, requestHistory, text)
+                val response = if (useCompactPrompt && client is LocalLlm) {
+                    val plainReply = client.completePlainText(
+                        PlainChatPolicy.SYSTEM_PROMPT,
+                        requestHistory,
+                        text
+                    )
+                    OmegaResponse(actionType = ActionType.RESPOND_TEXT, say = plainReply)
+                } else {
+                    client.complete(activePrompt, requestHistory, text)
+                }
 
                 val spoken = response.say?.takeIf { it.isNotBlank() }?.let(::sanitizeModelSay)
                 rememberHistory("assistant", spoken.orEmpty())

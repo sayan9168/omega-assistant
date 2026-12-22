@@ -133,4 +133,14 @@ class CompletionEndpointTest {
             completionEndpoint("   ")
         }
     }
+
+    @Test
+    fun cleartextAndEmbeddedCredentialsAreRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            completionEndpoint("http://api.example/v1")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            completionEndpoint("https://secret@api.example/v1")
+        }
+    }
 }

@@ -47,6 +47,98 @@ class LocalLlm(
         }
     }
 
+    /** Fast path for ordinary chat: no tool JSON schema, parse pass, or retry generation. */
+    suspend fun completePlainText(
+        systemPrompt: String,
+        history: List<ChatTurn>,
+        userText: String
+    ): String = withContext(Dispatchers.IO) {
+        try {
+            runtime.mutex.withLock {
+                if (closed) throw LlmException("This local model session has been closed. Reopen Omega and try again.")
+                if (!modelFile.isFile || !modelFile.canRead()) {
+                    throw LlmException("Choose a supported .task or .gguf model file in Settings first.")
+                }
+                when (modelFile.extension.lowercase()) {
+                    "task" -> completePlainTask(systemPrompt, history, userText)
+                    "gguf" -> completePlainGguf(systemPrompt, history, userText)
+                    else -> throw LlmException("Unsupported model file. Choose a MediaPipe .task or GGUF model.")
+                }
+            }
+        } finally {
+            LocalModelRuntimeRegistry.cleanupIfUnused(runtime)
+        }
+    }
+
+    private suspend fun completePlainTask(
+        systemPrompt: String,
+        history: List<ChatTurn>,
+        userText: String
+    ): String {
+        val inference = try {
+            getOrCreateTaskInference()
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to load the .task model. Close other apps or choose a smaller model.")
+        } catch (_: Exception) {
+            throw LlmException("Could not load the .task model. Check the model file and available memory.")
+        }
+        return try {
+            val startedAt = SystemClock.elapsedRealtime()
+            val answer = inference.generateResponse(buildLocalPlainTextPrompt(systemPrompt, history, userText)).trim()
+            Log.i(TAG, "MediaPipe plain chat generation finished in ${SystemClock.elapsedRealtime() - startedAt} ms")
+            answer.takeIf(String::isNotEmpty)
+                ?: throw LlmException("The local model returned an empty answer. Try a different instruction model.")
+        } catch (error: LlmException) {
+            throw error
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to answer. Close other apps or choose a smaller model.")
+        } catch (_: Exception) {
+            throw LlmException("On-device inference failed. The model may be too large for this device.")
+        }
+    }
+
+    private suspend fun completePlainGguf(
+        systemPrompt: String,
+        history: List<ChatTurn>,
+        userText: String
+    ): String {
+        if (Build.SUPPORTED_ABIS.none { it.equals("arm64-v8a", ignoreCase = true) }) {
+            throw LlmException("GGUF inference currently requires a 64-bit ARM device (arm64-v8a).")
+        }
+        val model = try {
+            getOrCreateGgufModel()
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to load this GGUF. Choose a smaller quantized model.")
+        } catch (_: Exception) {
+            throw LlmException("Could not load this GGUF model. Check the model file and available memory.")
+        }
+        return try {
+            val result = Llama.complete(
+                model = model,
+                prompt = buildGgufUserPrompt(history, userText),
+                systemPrompt = systemPrompt,
+                maxTokens = MAX_PLAIN_CHAT_OUTPUT_TOKENS
+            )
+            Log.i(
+                TAG,
+                "GGUF plain chat: ${result.tokensGenerated} tokens at ${result.tokensPerSecond} tok/s; " +
+                    "prefill=${result.promptEvalTimeMs} ms, decode=${result.generateTimeMs} ms"
+            )
+            result.text.trim().takeIf(String::isNotEmpty)
+                ?: throw LlmException("The local model returned an empty answer. Try a different instruction model.")
+        } catch (error: LlmException) {
+            throw error
+        } catch (_: OutOfMemoryError) {
+            System.gc()
+            throw LlmException("Not enough free memory to answer. Close other apps or use a smaller Q4 model.")
+        } catch (_: Exception) {
+            throw LlmException("GGUF inference failed. Try a smaller Q4 chat model or free more memory.")
+        }
+    }
+
     private suspend fun completeTask(
         systemPrompt: String,
         history: List<ChatTurn>,
@@ -63,8 +155,11 @@ class LocalLlm(
         }
 
         try {
+            val startedAt = SystemClock.elapsedRealtime()
             val firstReply = inference.generateResponse(prompt)
+            Log.i(TAG, "MediaPipe structured response generated in ${SystemClock.elapsedRealtime() - startedAt} ms")
             return parseWithRetry(firstReply) {
+                Log.w(TAG, "Retrying MediaPipe response after parser rejected first output")
                 inference.generateResponse(
                     "$prompt\n\nReturn one valid JSON object only. Do not include markdown fences or commentary."
                 )
@@ -97,19 +192,26 @@ class LocalLlm(
         }
         val prompt = buildGgufUserPrompt(history, userText)
         try {
-            val firstReply = Llama.complete(
+            val firstResult = Llama.complete(
                 model = model,
                 prompt = prompt,
                 systemPrompt = systemPrompt,
                 maxTokens = MAX_GGUF_OUTPUT_TOKENS
-            ).text
-            return parseWithRetry(firstReply) {
+            )
+            Log.i(
+                TAG,
+                "GGUF structured response: ${firstResult.tokensGenerated} tokens at ${firstResult.tokensPerSecond} tok/s; " +
+                    "prefill=${firstResult.promptEvalTimeMs} ms, decode=${firstResult.generateTimeMs} ms"
+            )
+            return parseWithRetry(firstResult.text) {
                 Llama.complete(
                     model = model,
                     prompt = prompt,
                     systemPrompt = "$systemPrompt\n\nOutput exactly one valid JSON object. Do not add markdown or prose.",
                     maxTokens = MAX_GGUF_OUTPUT_TOKENS
-                ).text
+                ).text.also {
+                    Log.i(TAG, "Retried GGUF JSON response after parser rejected first output")
+                }
             }
         } catch (error: LlmException) {
             throw error
@@ -222,7 +324,9 @@ class LocalLlm(
         private const val TAG = "OmegaLocalLlm"
         private const val MEBIBYTE = 1024L * 1024L
 
-        const val MAX_MODEL_TOKENS = 4096
+        // Bound MediaPipe generation: the previous 4096-token ceiling caused needless slow tails.
+        const val MAX_MODEL_TOKENS = 512
+        const val MAX_PLAIN_CHAT_OUTPUT_TOKENS = 128
         // Moderate KV-cache use for small mobile models; the wrapper does not expose batch size.
         const val MAX_GGUF_CONTEXT_TOKENS = 2048
         // Keep on-device latency and memory use bounded on mid-range phones.
