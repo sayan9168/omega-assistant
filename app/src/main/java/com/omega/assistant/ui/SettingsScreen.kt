@@ -37,6 +37,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.omega.assistant.brain.AgentDirectory
+import com.omega.assistant.brain.CloudLlm
+import com.omega.assistant.brain.LlmException
 import com.omega.assistant.brain.LlmSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,6 +64,8 @@ fun SettingsScreen(
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var keyVisible by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var testingCloud by remember { mutableStateOf(false) }
+    var cloudTestStatus by remember { mutableStateOf<String?>(null) }
     var useLocalModel by remember { mutableStateOf(settings.useLocalModel) }
     var agentMode by remember { mutableStateOf(settings.agentMode) }
     var autoSafeActions by remember { mutableStateOf(settings.autoSafeActions) }
@@ -92,22 +96,35 @@ fun SettingsScreen(
                         }
                         val modelDir = File(context.filesDir, "models").apply { mkdirs() }
                         val temp = File(modelDir, "omega-model.$extension.tmp")
+                        val backup = File(modelDir, "omega-model.$extension.bak")
                         val destination = File(modelDir, "omega-model.$extension")
                         if (settings.localModelSourceUri == uri.toString() && destination.isFile && destination.length() > 0L) {
                             return@withContext destination
                         }
                         try {
+                            if (temp.exists() && !temp.delete()) error("Could not prepare temporary model storage.")
                             val input = context.contentResolver.openInputStream(uri)
                                 ?: error("Omega could not open that model file.")
                             input.use { source ->
                                 FileOutputStream(temp).use { output -> source.copyTo(output) }
                             }
                             if (temp.length() == 0L) error("The selected model file is empty.")
-                            if (destination.exists() && !destination.delete()) error("Could not replace the previous model.")
-                            if (!temp.renameTo(destination)) error("Could not save the model in Omega's private storage.")
+                            val previousModified = destination.takeIf(File::exists)?.lastModified() ?: 0L
+                            temp.setLastModified(maxOf(System.currentTimeMillis(), previousModified + 1L))
+                            if (backup.exists() && !backup.delete()) error("Could not clear the previous import backup.")
+                            val hadPrevious = destination.exists()
+                            if (hadPrevious && !destination.renameTo(backup)) {
+                                error("Could not safely replace the previous model.")
+                            }
+                            if (!temp.renameTo(destination)) {
+                                if (hadPrevious) backup.renameTo(destination)
+                                error("Could not save the model in Omega's private storage.")
+                            }
+                            if (hadPrevious) backup.delete()
                             destination
                         } catch (error: Exception) {
                             temp.delete()
+                            if (!destination.exists() && backup.exists()) backup.renameTo(destination)
                             throw error
                         }
                     }
@@ -269,6 +286,11 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (importingModel) "Importing model…" else "Choose .task / .gguf model") }
                 Text(
+                    "Very small models (around 0.6B parameters) have limited reasoning ability; Omega cannot add model capacity. For stronger answers, choose a larger instruction-tuned model that fits your phone, or turn local mode off and configure an external API in Settings. No automatic cloud fallback is used.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
                     "GGUF runs CPU/NEON-only in this build. Vulkan, OpenCL and NPU offload are not included in the selected llama.cpp runtime.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -277,7 +299,7 @@ fun SettingsScreen(
             } else {
                 OutlinedTextField(
                     value = baseUrl,
-                    onValueChange = { baseUrl = it; saved = false },
+                    onValueChange = { baseUrl = it; saved = false; cloudTestStatus = null },
                     label = { Text("Base URL") },
                     supportingText = { Text("OpenAI-compatible root ending in /v1. Use https://.") },
                     singleLine = true,
@@ -285,7 +307,7 @@ fun SettingsScreen(
                 )
                 OutlinedTextField(
                     value = model,
-                    onValueChange = { model = it; saved = false },
+                    onValueChange = { model = it; saved = false; cloudTestStatus = null },
                     label = { Text("Model") },
                     supportingText = { Text("For example: gpt-4o-mini") },
                     singleLine = true,
@@ -293,7 +315,7 @@ fun SettingsScreen(
                 )
                 OutlinedTextField(
                     value = apiKey,
-                    onValueChange = { apiKey = it; saved = false },
+                    onValueChange = { apiKey = it; saved = false; cloudTestStatus = null },
                     label = { Text("API key") },
                     supportingText = { Text("Stored encrypted on this device only.") },
                     visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -314,9 +336,40 @@ fun SettingsScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save") }
+                Button(
+                    onClick = {
+                        val testBaseUrl = baseUrl
+                        val testModel = model
+                        val testApiKey = apiKey
+                        testingCloud = true
+                        cloudTestStatus = "Testing the current form values…"
+                        scope.launch {
+                            try {
+                                CloudLlm(testBaseUrl, testModel, testApiKey).testConnection()
+                                cloudTestStatus = "Connection succeeded. Tap Save to keep these settings."
+                            } catch (error: LlmException) {
+                                cloudTestStatus = error.message ?: "API connection failed."
+                            } catch (_: Exception) {
+                                cloudTestStatus = "API connection failed. Check the HTTPS URL, model and network."
+                            } finally {
+                                testingCloud = false
+                            }
+                        }
+                    },
+                    enabled = !testingCloud,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (testingCloud) "Testing API…" else "Test connection") }
+                cloudTestStatus?.let { status ->
+                    Text(
+                        status,
+                        color = if (status.startsWith("Connection succeeded")) MaterialTheme.colorScheme.primary
+                        else if (status.startsWith("Testing")) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.error
+                    )
+                }
                 if (saved) Text("Saved on this device.", color = MaterialTheme.colorScheme.primary)
                 Text(
-                    "The API key is masked here, stored in EncryptedSharedPreferences, never logged or committed, and sent only to the Base URL you set.",
+                    "All specialist agents use this same OpenAI-compatible model and key. The API key is masked here, stored in EncryptedSharedPreferences, never logged or committed, and sent only to the HTTPS Base URL you set. Testing sends one short request and may incur provider charges.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
