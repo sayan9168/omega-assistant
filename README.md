@@ -228,39 +228,34 @@ project does **not** depend on `local.properties`, `aapt2` overrides, or any
 machine-specific SDK path; the Gradle wrapper (`gradlew` + the committed
 `gradle-wrapper.jar`) is all that is needed.
 
-[`.github/workflows/build.yml`](.github/workflows/build.yml) triggers on
-**push to `main`** and on **manual `workflow_dispatch`**. It:
+[`.github/workflows/build.yml`](.github/workflows/build.yml) runs on **push to
+`main`** and on **manual `workflow_dispatch`**. It runs
+`testDebugUnitTest assembleDebug assembleRelease`, verifies the release APK's
+signature, ZIP alignment, package ID and minimum SDK, and uploads debug/release
+APK artifacts. Actions artifacts are ZIP files, not installable APKs themselves.
 
-1. `actions/checkout`
-2. `actions/setup-java` — Temurin JDK 17
-3. `android-actions/setup-android` — Android SDK, platform 34, build-tools
-4. Gradle caching (`gradle/actions/setup-gradle`)
-5. `./gradlew testDebugUnitTest assembleDebug`
-6. uploads `app/build/outputs/apk/debug/*.apk` as artifact **`omega-debug-apk`**
+### Create a direct-download APK
 
-### Run the build manually (any branch)
+On GitHub, open **Actions → Build Omega (Debug + Release APKs) → Run workflow**,
+choose the branch, check **Publish a direct-download APK in a GitHub Release**,
+and run it. On success, open the release created for that build and download
+`Omega.apk` directly; `Omega.apk.sha256` is provided to verify the download.
+This avoids trying to install an Actions artifact ZIP or a partially downloaded
+APK. The APK is still a personal-use, CI debug-signed build, not a Play Store
+release.
 
-On GitHub: **Actions → "Build Omega (Debug APK)" → Run workflow → choose the
-branch → Run workflow**. This is how a phase is validated *before* it is merged
-to `main`. Pushes to `main` trigger the same build automatically.
+## Installing the APK
 
-The workflow is green only if the app compiles **and** the JVM unit tests pass.
+1. Download **`Omega.apk`** from the build's GitHub Release, and wait for the
+   download to finish before opening it. If the file has a `.zip` extension,
+   extract it first; never install the ZIP itself.
+2. On Android 8.0 (API 26) or newer, open the completed `.apk` from Downloads.
+3. If prompted, allow **Install unknown apps** for the browser or file manager.
+4. If Omega is already installed and Android rejects the update because the
+   signature differs, uninstall the old copy first and then install this APK.
+   The personal-use CI signing key can differ between separate builds.
 
-## Downloading and installing the APK
-
-1. Open the successful workflow run on GitHub.
-2. Scroll to **Artifacts** and download **`omega-debug-apk`** (a `.zip`).
-3. Unzip it — you get `app-debug.apk`.
-4. Copy it to your Android device (USB, Drive, email to yourself, `adb`, …).
-5. On the phone, open the file and tap **Install**. If prompted, allow
-   **"Install unknown apps"** for whichever file manager / browser you used.
-6. Alternatively, from a computer with the Android SDK:
-   `adb install -r app-debug.apk`
-
-The artifact is a **debug** build signed with the auto-generated debug key; it
-is not a Play Store release build. **Android 8.0 (API 26) or newer** is
-required. Debug APKs are build outputs and are intentionally never committed
-(see `.gitignore`).
+The build artifacts are intentionally never committed (see `.gitignore`).
 
 ## Entering the API key in the app
 

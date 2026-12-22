@@ -8,11 +8,19 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish_apk:
+        description: "Publish a direct-download APK in a GitHub Release"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build:
     name: Unit tests + debug and release APKs
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     # Action majors are pinned to Node24-native releases. Node20-based majors
     # are force-run on Node24 by current runners; setup-android@v3 broke there.
@@ -55,12 +63,18 @@ jobs:
           fi
           exit "$status"
 
-      - name: Verify release APK signature
+      - name: Verify release APK signature and package
         shell: bash
         run: |
+          set -euo pipefail
           apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
           test -n "$apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" > apk-badging.txt
+          grep -Fq "package: name='com.omega.assistant'" apk-badging.txt
+          grep -Fq "sdkVersion:'26'" apk-badging.txt
+          sha256sum "$apk" | tee app/build/outputs/apk/release/apk.sha256
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v6
@@ -77,3 +91,37 @@ jobs:
           name: omega-release-apk-debug-signed
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+  # GitHub Actions artifacts download as ZIPs. This optional job publishes the
+  # exact verified APK as a raw GitHub Release asset for direct phone downloads.
+  publish-apk:
+    name: Publish direct-download APK
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_apk == true
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release APK
+        uses: actions/download-artifact@v6
+        with:
+          name: omega-release-apk-debug-signed
+          path: release-apk
+
+      - name: Prepare APK and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=$(find release-apk -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" Omega.apk
+          sha256sum Omega.apk > Omega.apk.sha256
+
+      - name: Publish raw APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="omega-apk-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" Omega.apk Omega.apk.sha256 --title "Omega installable APK (build ${GITHUB_RUN_NUMBER})" --notes "Direct-download APK. SHA-256 is provided alongside the APK. Android 8.0 (API 26) or newer is required. This personal-use APK is CI debug-signed; uninstall an older Omega build first if Android rejects an update because it was signed by a different CI run." --prerelease --target "$GITHUB_SHA"
